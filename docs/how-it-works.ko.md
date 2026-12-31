@@ -20,7 +20,7 @@ flowchart LR
 
 계정마다 AWS CLI로 읽기 명령만 보내 아래 정보를 수집합니다. 읽지 못한 항목은 숨기지 않고 `조회 실패`로 표시합니다.
 
-- **IAM**: 계정 전체 IAM 정보(`get-account-authorization-details`)와 붙어 있는 AWS 관리형 정책의 현재 버전을 읽습니다. 관리형 정책 버전은 내용이 바뀌지 않으므로 `cache/`에 두고 다시 씁니다.
+- **IAM**: 계정 전체 IAM 정보(`get-account-authorization-details`)와 붙어 있는 AWS 관리형 정책의 현재 버전을 읽습니다. 관리형 정책 버전은 내용이 바뀌지 않으므로 사용자 캐시 폴더(리눅스 `~/.cache`, 맥 `~/Library/Caches`, 윈도우 `%LOCALAPPDATA%` 아래 `iam-lanternfish`)에 두고 다시 씁니다.
 - **컴퓨트**: EC2 인스턴스와 AWS Config에 기록된 Lambda·ECS의 Role을 읽습니다. `lambda:ListFunctions`와 `ecs:DescribeTaskDefinition` 응답에는 환경변수 값이 들어 있고 빼는 옵션이 없어, 비밀값이 도구로 들어오지 않도록 AWS Config로 읽습니다(Config가 켜진 리전에서만 나옵니다).
 - **EKS**: IRSA는 신뢰 정책에 적힌 네임스페이스와 서비스 어카운트를 그대로 컴퓨트로 봅니다. Pod Identity는 `pods.eks.amazonaws.com`을 신뢰하는 Role이 있을 때만 클러스터마다 연결 목록을 읽습니다. 목록 API(`ListPodIdentityAssociations`)는 Role을 주지 않아서 연결 하나마다 `DescribePodIdentityAssociation`을 부릅니다.
 - **CloudTrail**: 최근 7일간 Role이 실제로 assume된 기록을 읽습니다. "사람·다른 계정"과 "AWS 서비스" 두 가지로 나눠 횟수만 남기고 원문은 저장하지 않습니다.
@@ -114,4 +114,5 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 | `rules.json` | 판정 기준의 이름과 설명 |
 | `view.html` | 화면 틀. 여기에 데이터를 넣어 `map.html`을 만듭니다. |
 | `demo/` | 가상 회사 데이터와 가짜 `aws` CLI |
+| `demo/install-check.mjs` | npm으로 설치한 것처럼 빈 폴더에 넣고 끝까지 도는지 확인 (`npm run test:install`) |
 | `test/` | 가상 회사로 실제 도구를 돌려 결과를 확인 |

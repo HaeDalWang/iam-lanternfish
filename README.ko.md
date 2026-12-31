@@ -27,6 +27,9 @@ npm run demo
 
 # 내 계정 (프로필 여러 개는 쉼표로)
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+
+# 옵션 전체
+node iam-lanternfish.mjs --help
 ```
 
 끝나면 결과 파일 경로가 출력됩니다. `out/<실행 시각>/map.html`을 브라우저로 열면 됩니다.

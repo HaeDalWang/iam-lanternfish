@@ -20,7 +20,7 @@ Here is how the `partner-support` role ends up rated `Check immediately` in a 2-
 
 For each account, the tool sends only read-only AWS CLI commands to collect the information below. Items that cannot be read are not hidden; they are listed as failed to read (`조회 실패`).
 
-- **IAM**: Reads account-wide IAM details (`get-account-authorization-details`) and the current versions of attached AWS managed policies. Managed policy versions do not change, so they are stored in `cache/` and reused.
+- **IAM**: Reads account-wide IAM details (`get-account-authorization-details`) and the current versions of attached AWS managed policies. Managed policy versions do not change, so they are stored in the user cache folder (`iam-lanternfish` under `~/.cache` on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows) and reused.
 - **Compute**: Reads roles for EC2 instances and for Lambda and ECS recorded in AWS Config. Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` include environment variable values with no option to exclude them. To keep secrets out of the tool, it reads these from AWS Config instead (only regions with Config enabled appear).
 - **EKS**: For IRSA, the namespace and service account written in the trust policy are treated as the compute. For Pod Identity, associations are read per cluster, only if some role trusts `pods.eks.amazonaws.com`. The list API (`ListPodIdentityAssociations`) does not return the role, so `DescribePodIdentityAssociation` is called once per association.
 - **CloudTrail**: Reads records of roles actually assumed over the last 7 days. It separates humans/other accounts from AWS services, keeps only counts, and does not store raw records.
@@ -116,4 +116,5 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | `rules.json` | Names and descriptions of rating criteria |
 | `view.html` | Screen template; data is inserted here to make `map.html` |
 | `demo/` | Fictional company data and mock `aws` CLI |
+| `demo/install-check.mjs` | Installs the packed tool into an empty folder and runs it to the end (`npm run test:install`) |
 | `test/` | Runs the actual tool with the fictional company data to check results |
