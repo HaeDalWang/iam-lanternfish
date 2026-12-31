@@ -7,8 +7,9 @@ const account = accounts(process.env.DEMO_STEP)[opt('--profile')]
 const region = opt('--region')
 // DEMO_DENY=서비스나 명령: 그 권한이 없는 상황을 만든다
 if ([args[0], args[1]].includes(process.env.DEMO_DENY)) { console.error(`An error occurred (AccessDeniedException) when calling the ${args[1]} operation: not authorized`); process.exit(254) }
-// DEMO_EXPIRED=프로필: 그 프로필의 SSO 로그인이 만료된 상황을 만든다
+// DEMO_EXPIRED=프로필: 그 프로필의 SSO 로그인이 만료된 상황을, DEMO_EXPIRED_KEY=프로필: SSO가 아닌 임시 자격 증명이 만료된 상황을 만든다
 if (process.env.DEMO_EXPIRED?.split(',').includes(opt('--profile'))) { console.error('Error when retrieving token from sso: Token has expired and refresh failed'); process.exit(255) }
+if (process.env.DEMO_EXPIRED_KEY === opt('--profile')) { console.error(`An error occurred (ExpiredToken) when calling the ${args[1]} operation: The security token included in the request is expired`); process.exit(254) }
 const associations = Object.entries(account?.eks?.[region] ?? {}).flatMap(([cluster, all]) => all.map((a, i) => ({ target: null, ...a, cluster, id: `a-${cluster}-${i}` })))
 const answer = {
   'get-caller-identity': () => ({ Account: account.id }),

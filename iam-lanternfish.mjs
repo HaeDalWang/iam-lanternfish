@@ -53,7 +53,8 @@ const NO_CLI = 'AWS CLI를 찾지 못함. 설치 방법: https://docs.aws.amazon
 const aws = async (profile, region, ...args) => {
   const { stdout } = await run('aws', [...args, '--profile', profile, '--region', region, '--output', 'json'], { maxBuffer: 2 ** 30 }).catch((e) => {
     if (e.code === 'ENOENT') throw new Error(NO_CLI)
-    if (/SSO session|SSO Token|token from sso|ExpiredToken/i.test(e.stderr)) throw new Error(`로그인이 만료됨. 다시 로그인: aws sso login --profile ${/^[\w.@-]+$/.test(profile) ? profile : `'${profile}'`}`)
+    if (/SSO session|SSO Token|token from sso/i.test(e.stderr)) throw new Error(`로그인이 만료됨. 다시 로그인: aws sso login --profile ${/^[\w.@-]+$/.test(profile) ? profile : `'${profile}'`}`)
+    if (/ExpiredToken/.test(e.stderr)) throw new Error(`임시 자격 증명이 만료됨. 프로필 ${profile}의 자격 증명을 새로 받으세요 (SSO 프로필이면 aws sso login --profile ${profile})`)
     throw e
   })
   return JSON.parse(stdout || 'null')

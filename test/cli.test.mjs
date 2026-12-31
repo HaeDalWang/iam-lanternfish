@@ -32,6 +32,7 @@ test('AWS CLI가 없으면 설치 안내를 보여 준다', () => {
 
 test('로그인이 만료되면 다시 로그인하는 명령을 보여 준다', () => {
   assert.match(oneLine(start(['--profiles', 'acme-prod', ...out()], fakeAws({ DEMO_EXPIRED: 'acme-prod' }))), /aws sso login --profile acme-prod$/m)
+  assert.match(oneLine(start(['--profiles', 'acme-prod', ...out()], fakeAws({ DEMO_EXPIRED_KEY: 'acme-prod' }))), /임시 자격 증명이 만료됨/)
 })
 
 test('프로필과 리전 목록의 공백은 지운다', () => {

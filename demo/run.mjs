@@ -1,6 +1,6 @@
 // 가상 회사 데이터로 실제 iam-lanternfish.mjs를 돌린다. 테스트와 예시 화면이 같이 쓴다.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -15,7 +15,10 @@ export function fakeAws(env = {}) {
   if (isWindows && !existsSync(join(bin, 'aws.exe'))) {
     // 윈도우는 확장자 없는 스크립트를 실행하지 못한다. node.exe를 aws.exe로 복사하고 시작할 때 가짜 aws를 읽게 한다.
     mkdirSync(bin, { recursive: true })
-    copyFileSync(process.execPath, join(bin, 'aws.exe'))
+    // 테스트 파일은 동시에 돈다. 다 복사한 뒤에 옮기고, 남이 먼저 만들었으면 그것을 쓴다.
+    const part = join(bin, `aws-${process.pid}.tmp`)
+    copyFileSync(process.execPath, part)
+    try { renameSync(part, join(bin, 'aws.exe')) } catch (e) { if (!existsSync(join(bin, 'aws.exe'))) throw e }
   }
   const path = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
   return { ...process.env, XDG_CACHE_HOME: join(work, 'cache'), ...(isWindows && { NODE_OPTIONS: `--import=${pathToFileURL(join(here, 'windows.mjs'))}` }), [path]: bin + delimiter + process.env[path], ...env }

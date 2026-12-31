@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { run } from './run.mjs'
 
@@ -21,5 +21,5 @@ const tool = process.platform === 'win32' ? join(installed, 'iam-lanternfish.mjs
 const { dir, findings } = run(join(home, 'out dir'), {}, 'acme-prod,acme-shared', tool)
 assert.ok(existsSync(join(dir, 'map.html')) && findings.length > 0)
 assert.deepEqual(readdirSync(installed), before, '설치 폴더에 아무것도 쓰지 않는다')
-assert.deepEqual(readdirSync(home).filter((f) => f.includes('%')), [])
+assert.deepEqual(readdirSync(dirname(home)), ['my app 설치'], '이름이 %20으로 바뀐 폴더를 따로 만들지 않는다')
 console.log(`설치 확인: ${dir}`)
