@@ -22,13 +22,13 @@ const managed = (names) => names.map((n) => ({ PolicyName: n.split('/').at(-1), 
 
 function account(id, { users = [], groups = [], roles = [], policies = [] }) {
   const own = (names) => names.map((n) => ({ PolicyName: n, PolicyArn: `arn:aws:iam::${id}:policy/${n}` })) // 고객 관리형 정책
-  const role = ({ name, path = '/', trusts, use = [], useOwn = [], inline, last, created = 400 }) => {
+  const role = ({ name, path = '/', trusts, use = [], useOwn = [], boundary, inline, last, created = 400 }) => {
     const Arn = `arn:aws:iam::${id}:role${path}${name}`
     return {
       Path: path, RoleName: name, RoleId: `AROA${name}`, Arn, CreateDate: ago(created), AssumeRolePolicyDocument: doc(...trusts),
       InstanceProfileList: trusts.some((t) => t.Principal.Service === 'ec2.amazonaws.com') ? [{ Arn: `arn:aws:iam::${id}:instance-profile/${name}` }] : [],
       RolePolicyList: inline ? [{ PolicyName: `${name}-policy`, PolicyDocument: doc(...inline) }] : [],
-      AttachedManagedPolicies: [...managed(use), ...own(useOwn)], Tags: [], RoleLastUsed: last == null ? {} : { LastUsedDate: ago(last), Region: REGION },
+      AttachedManagedPolicies: [...managed(use), ...own(useOwn)], Tags: [], ...(boundary && { PermissionsBoundary: { PermissionsBoundaryType: 'Policy', PermissionsBoundaryArn: `arn:aws:iam::${id}:policy/${boundary}` } }), RoleLastUsed: last == null ? {} : { LastUsedDate: ago(last), Region: REGION },
     }
   }
   return {
@@ -36,7 +36,7 @@ function account(id, { users = [], groups = [], roles = [], policies = [] }) {
       Path: '/', UserName: name, UserId: `AIDA${name}`, Arn: `arn:aws:iam::${id}:user/${name}`, CreateDate: ago(600), GroupList: group ? [group] : [],
       AttachedManagedPolicies: [], UserPolicyList: inline ? [{ PolicyName: `${name}-policy`, PolicyDocument: doc(...inline) }] : [], Tags: [],
     })),
-    GroupDetailList: groups.map(({ name, use = [], useOwn = [] }) => ({ Path: '/', GroupName: name, GroupId: `AGPA${name}`, Arn: `arn:aws:iam::${id}:group/${name}`, CreateDate: ago(700), GroupPolicyList: [], AttachedManagedPolicies: [...managed(use), ...own(useOwn)] })),
+    GroupDetailList: groups.map(({ name, use = [], useOwn = [], inline }) => ({ Path: '/', GroupName: name, GroupId: `AGPA${name}`, Arn: `arn:aws:iam::${id}:group/${name}`, CreateDate: ago(700), GroupPolicyList: inline ? [{ PolicyName: `${name}-policy`, PolicyDocument: doc(...inline) }] : [], AttachedManagedPolicies: [...managed(use), ...own(useOwn)] })),
     RoleDetailList: roles.map(role),
     // versions의 첫 번째가 지금 쓰는 버전이다
     Policies: policies.map(({ name, versions }) => ({ Arn: `arn:aws:iam::${id}:policy/${name}`, PolicyName: name, Path: '/', DefaultVersionId: `v${versions.length}`,
@@ -138,14 +138,18 @@ function lab() {
         { name: 'dev.lee', group: 'developers', inline: [allow('iam:CreatePolicyVersion', own('policy', 'team-policy'))] },
         { name: 'join-admins', inline: [allow('iam:AddUserToGroup', own('group', 'admins'))] },
         { name: 'join-readers', inline: [allow('iam:AddUserToGroup', own('group', 'readers'))] },
+        { name: 'join-user-admins', inline: [allow('iam:AddUserToGroup', own('group', 'user-admins'))] },
+        { name: 'join-mfa-admins', inline: [allow('iam:AddUserToGroup', own('group', 'mfa-admins'))] },
         // 자기 키만 바꾸는 흔한 자가 관리 정책. 권한이 올라가지 않는다.
         { name: 'self-service', inline: [allow(['iam:CreateAccessKey', 'iam:UpdateLoginProfile'], 'arn:aws:iam::*:user/${aws:username}')] },
         { name: 'self-attach', inline: [allow('iam:AttachUserPolicy', 'arn:aws:iam::*:user/${aws:username}')] },
       ],
-      groups: [{ name: 'admins', use: ['AdministratorAccess'] }, { name: 'developers', useOwn: ['team-policy'] }, { name: 'readers', use: ['CloudWatchAgentServerPolicy'] }],
+      groups: [{ name: 'admins', use: ['AdministratorAccess'] }, { name: 'developers', useOwn: ['team-policy'] }, { name: 'readers', use: ['CloudWatchAgentServerPolicy'] },
+        { name: 'user-admins', inline: [allow('iam:AttachUserPolicy', own('user', '*'))] }, { name: 'mfa-admins', inline: [allow('*', '*', mfa)] }],
       policies: [
         { name: 'team-policy', versions: [[allow('ec2:DescribeInstances')]] },
         { name: 'shrunk-policy', versions: [[allow(['iam:SetDefaultPolicyVersion'], own('policy', 'shrunk-policy'))], [allow('*')]] },
+        { name: 's3-boundary', versions: [[allow('s3:*'), allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], [own('role', 'capped'), own('role', 'drops-boundary')])]] },
         { name: 'one-version', versions: [[allow(['iam:SetDefaultPolicyVersion'], own('policy', 'one-version'))]] },
       ],
       roles: [
@@ -166,10 +170,16 @@ function lab() {
         only('makes-role', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], own('role', 'app-*'))),
         { ...only('rolls-back'), useOwn: ['shrunk-policy'] },
         // 조건이 맞을 때 관리자
+        only('assumes-mfa-admin', allow('sts:AssumeRole', own('role', 'mfa-target'))),
+        { name: 'mfa-target', trusts: [root(LAB)], last: 1, inline: [allow('*', '*', mfa)] },
         only('mfa-admin', allow('*', '*', mfa)),
         only('mfa-deny-admin', allow('*'), deny('*', '*', { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } })),
         only('region-iam', allow('iam:*', '*', { StringEquals: { 'aws:RequestedRegion': 'us-east-1' } })),
+        { ...only('drops-boundary', allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], own('role', 'drops-boundary'))), boundary: 's3-boundary' },
         // 걸리지 않아야 하는 Role
+        { ...only('capped', allow('iam:PutRolePolicy', own('role', 'capped'))), boundary: 's3-boundary' },
+        only('makes-role-denied', allow(['iam:CreateRole', 'iam:AttachRolePolicy']), deny('iam:AttachRolePolicy', own('role', '*'))),
+        only('makes-role-elsewhere', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], `arn:aws:iam::${PARTNER}:role/*`)),
         only('edits-one-other', allow(['iam:AttachRolePolicy', 'iam:PutRolePolicy'], own('role', 'unrelated'))),
         only('unrelated', allow('ec2:DescribeInstances')),
         only('one-secret', allow('secretsmanager:GetSecretValue', `arn:aws:secretsmanager:${REGION}:${LAB}:secret:app/*`)),

@@ -74,7 +74,7 @@ These numbers only measure whether each single action is allowed. They do not me
 - Does not account for SCPs or RCPs. Permissions blocked by them may still appear as allowed.
 - Does not account for resource policies such as those on buckets or KMS keys. Access allowed only through resource policies is omitted.
 - Privilege escalation detection only finds assume, 13 IAM change actions plus creating a new user or Role, and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
-- Does not find paths that become admin by removing a permission boundary or a Deny.
+- Does not find paths that become admin by detaching a policy that contains a Deny.
 - Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
 - Does not check access key age.
 - Lambda and ECS connections only appear in regions where AWS Config is enabled.

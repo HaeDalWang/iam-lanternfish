@@ -74,7 +74,7 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 - SCP와 RCP는 반영하지 않습니다. 실제로는 막힌 권한이 가능하다고 나올 수 있습니다.
 - 버킷이나 KMS 키 같은 리소스 정책은 반영하지 않습니다. 리소스 정책에서만 허용한 접근은 빠집니다.
 - 권한 상승은 assume, IAM 변경 작업 13개와 새 사용자·Role 만들기, PassRole(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions 7종)만 찾습니다.
-- 권한 경계나 Deny를 떼어 내서 관리자가 되는 길은 찾지 않습니다.
+- Deny가 적힌 정책을 떼어 내서 관리자가 되는 길은 찾지 않습니다.
 - SSM이나 SSH로 EC2에 접속해 그 서버의 Role을 쓰는 경로나 기존 Lambda 코드를 바꾸는 경로는 빠집니다.
 - 액세스 키 나이는 보지 않습니다.
 - Lambda와 ECS 연결은 AWS Config가 켜진 리전에서만 나옵니다.

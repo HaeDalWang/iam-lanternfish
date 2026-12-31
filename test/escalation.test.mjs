@@ -25,6 +25,8 @@ test('대상이 하나뿐이어도 자기 자신이나 넘어갈 수 있는 주�
   assert.equal(evidence('dev.lee', 'power-raise'), 'iam:CreatePolicyVersion: 자기 자신')
   assert.equal(evidence('self-attach', 'power-raise'), 'iam:AttachUserPolicy: 자기 자신')
   assert.equal(evidence('join-admins', 'power-raise'), 'iam:AddUserToGroup: 자기 자신')
+  assert.equal(evidence('join-user-admins', 'power-raise'), 'iam:AddUserToGroup: 자기 자신')
+  assert.equal(evidence('drops-boundary', 'power-raise'), 'iam:PutRolePolicy: 자기 자신')
   assert.match(evidence('makes-role', 'power-raise'), /^iam:CreateRole/)
   assert.equal(evidence('takes-admin-user', 'path-admin'), '1단계')
   assert.equal(evidence('retrusts-admin', 'path-admin'), '1단계')
@@ -35,10 +37,12 @@ test('조건이 붙은 관리자 권한은 조건이 맞을 때 관리자로 나
   assert.match(evidence('mfa-deny-admin', 'power-admin-cond'), /multifactorauthpresent/i)
   assert.equal(evidence('region-iam', 'power-admin-cond'), '조건: aws:RequestedRegion')
   assert.equal(evidence('rolls-back', 'power-admin-cond'), 'iam:SetDefaultPolicyVersion: 자기 자신')
+  assert.equal(evidence('join-mfa-admins', 'power-admin-cond'), 'iam:AddUserToGroup: 자기 자신')
+  assert.equal(evidence('assumes-mfa-admin', 'path-admin'), '1단계, 조건이 맞을 때')
   for (const name of ['mfa-admin', 'mfa-deny-admin']) assert.ok(!rules(name).includes('power-admin'), name)
 })
 
 test('관리자로 이어지지 않는 권한은 걸리지 않는다', () => {
   for (const name of ['edits-one-other', 'unrelated', 'one-secret', 'other-account-roles', 'all-but-roles', 'denied-roles', 'remakes-existing',
-    'nothing-to-roll-back', 'join-readers', 'self-service']) assert.deepEqual(rules(name), [], name)
+    'nothing-to-roll-back', 'join-readers', 'self-service', 'capped', 'makes-role-denied', 'makes-role-elsewhere']) assert.deepEqual(rules(name), [], name)
 })
