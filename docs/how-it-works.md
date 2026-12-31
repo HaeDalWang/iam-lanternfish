@@ -21,7 +21,7 @@ Here is how the `partner-support` role ends up rated `Check immediately` in a 2-
 For each account, the tool sends only read-only AWS CLI commands to collect the information below. Items that cannot be read are not hidden; they are listed as failed to read.
 
 - **IAM**: Reads account-wide IAM details (`get-account-authorization-details`) and the current versions of attached AWS managed policies. Managed policy versions do not change, so they are stored in the user cache folder (`iam-lanternfish` under `~/.cache` on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows) and reused.
-- **Compute**: Reads roles for EC2 instances and for Lambda and ECS recorded in AWS Config. Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` include environment variable values with no option to exclude them. To keep secrets out of the tool, it reads these from AWS Config instead (only regions with Config enabled appear).
+- **Compute**: Reads roles for EC2 instances and for Lambda and ECS recorded in AWS Config. Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` include environment variable values with no option to exclude them. To keep secrets out of the tool, it reads these from AWS Config instead (only regions with Config enabled appear). If Config does not record Lambda or ECS, that is listed as failed to read instead of showing zero.
 - **EKS**: For IRSA, the namespace and service account written in the trust policy are treated as the compute. For Pod Identity, associations are read per cluster, only if some role trusts `pods.eks.amazonaws.com`. The list API (`ListPodIdentityAssociations`) does not return the role, so `DescribePodIdentityAssociation` is called once per association.
 - **CloudTrail**: Reads records of roles actually assumed over the last 7 days. It separates humans/other accounts from AWS services, keeps only counts, and does not store raw records.
 
@@ -94,6 +94,7 @@ Only the IAM read permissions are required. If the remaining permissions are mis
         "ec2:DescribeInstances",
         "cloudtrail:LookupEvents",
         "config:DescribeConfigurationRecorderStatus",
+        "config:DescribeConfigurationRecorders",
         "config:SelectResourceConfig",
         "eks:ListClusters",
         "eks:ListPodIdentityAssociations",

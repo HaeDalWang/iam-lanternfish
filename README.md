@@ -81,7 +81,7 @@ These numbers only measure whether each single action is allowed. They do not me
 - Does not find paths that become admin by detaching a policy that contains a Deny.
 - Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
 - Does not check access key age.
-- Lambda and ECS connections only appear in regions where AWS Config is enabled.
+- Lambda and ECS connections only appear in regions where AWS Config is on and records those types. Otherwise they are listed as failed to read.
 - EKS IRSA is shown from the service account written in the trust policy. Whether that pod is actually running is not checked.
 - OIDC providers that are not in the AWS table (self-hosted GitLab, Google, and others) are not judged as open or closed.
 - Multiple accounts, Lambda/ECS/EKS connections, OIDC trust policy checks, and permission boundaries have not been tested in real accounts yet. They have only been tested with synthetic data.

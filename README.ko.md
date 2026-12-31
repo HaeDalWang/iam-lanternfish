@@ -82,7 +82,7 @@ node iam-lanternfish.mjs --help
 - Deny가 적힌 정책을 떼어 내서 관리자가 되는 길은 찾지 않습니다.
 - SSM이나 SSH로 EC2에 접속해 그 서버의 Role을 쓰는 경로나 기존 Lambda 코드를 바꾸는 경로는 빠집니다.
 - 액세스 키 나이는 보지 않습니다.
-- Lambda와 ECS 연결은 AWS Config가 켜진 리전에서만 나옵니다.
+- Lambda와 ECS 연결은 AWS Config가 켜져 있고 그 유형을 기록하는 리전에서만 나옵니다. 아니면 "조회 실패"로 알려 줍니다.
 - EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 보여 줍니다. 그 파드가 실제로 떠 있는지는 확인하지 않습니다.
 - AWS 표에 없는 OIDC 제공자(직접 운영하는 GitLab, Google 등)는 열려 있는지 판정하지 않습니다.
 - 여러 계정, Lambda·ECS·EKS 연결, OIDC 신뢰 정책 판정, 권한 경계는 실제 계정에서 아직 시험하지 못했습니다. 가상 데이터로만 시험했습니다.

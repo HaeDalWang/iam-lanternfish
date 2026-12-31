@@ -24,6 +24,8 @@ const answer = {
   'list-pod-identity-associations': () => associations.filter((a) => a.cluster === opt('--cluster-name')).map((a) => a.id),
   'describe-pod-identity-association': () => (({ ns, sa, role, target }) => ({ ns, sa, role, target }))(associations.find((a) => a.id === opt('--association-id'))),
   'describe-configuration-recorder-status': () => ({ ConfigurationRecordersStatus: [{ recording: region in account.config }] }),
+  // DEMO_RECORDING=recordingGroup(JSON): AWS Config가 기록하는 유형을 바꾼다
+  'describe-configuration-recorders': () => ({ ConfigurationRecorders: [{ name: 'default', recordingGroup: JSON.parse(process.env.DEMO_RECORDING ?? '{"allSupported":true,"resourceTypes":[]}') }] }),
   'select-resource-config': () => ({ Results: account.config[region][opt('--expression').includes('Lambda') ? 'lambda' : 'ecs'].map((r) => JSON.stringify(r)) }),
 }[args[1]]
 if (!answer || !account) { console.error(`demo aws: ${args.slice(0, 2).join(' ')} not supported`); process.exit(1) }
