@@ -43,6 +43,8 @@ const arnOverlap = (a, b) => { const y = fields(b); return fields(a).every((x, i
 const usable = (d, r) => /^\*+$/.test(r) || !d || d.arns.some((a) => arnOverlap(r, a))
 // 어떤 정책에도 적혀 있지 않을 이름. 이 이름까지 허용하면 그 종류를 전부 허용한 것이다.
 export const ANY_NAME = '\u0001'.repeat(64)
+/** 와일드카드가 가리키는 이름 가운데 정책에 따로 적히지 않은 하나 */
+export const someName = (pattern) => pattern.replaceAll('*', ANY_NAME).replaceAll('?', ANY_NAME[0])
 /**
  * pattern이 그 계정에 있는 이 종류의 리소스를 전부 가리키는가.
  * 리전 하나의 전부도 전부로 본다. 제외 목록과 Deny를 볼 때(strict)는 모든 리전이어야 한다.
@@ -103,6 +105,9 @@ export async function permissions(client, arn) {
   const deniesOf = Object.groupBy(denies.flatMap((s) => list(s.Action).map((a) => [a, s])), ([a]) => a)
   const whole = (d, st, strict) => (d?.templates.length ? d.templates : ['*']).filter((t) => st.NotResource
     ? !list(st.NotResource).some((r) => coversAll(r, t, arn, !strict)) : list(st.Resource).some((r) => coversAll(r, t, arn, strict)))
+  const name = arn.split('/').at(-1)
+  // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
+  const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
   for (const st of list(policy.Statement)) {
     if (st.Effect !== 'Allow') continue
     const condition = conditionOf(st)
@@ -119,7 +124,11 @@ export async function permissions(client, arn) {
       else if (open.length) conditional ? maybe.set(action, condition) : anywhere.add(action)
       // 적힌 대상마다, 그 안의 아무 이름 하나가 Deny에 걸리지 않으면 되는 것이다
       const isDenied = (one) => list(deniesOf[action]).some(([, s]) => !conditionOf(s) && (s.NotResource ? !list(s.NotResource).some((x) => arnOverlap(x, one)) : list(s.Resource).some((x) => arnOverlap(x, one))))
-      if (!st.NotResource && on.some((r) => !/^\*+$/.test(r) && !isDenied(r.replaceAll('*', ANY_NAME)))) partly.set(action, conditional && (partly.get(action) ?? true))
+      for (const r of st.NotResource ? [] : on.filter((r) => !/^\*+$/.test(r))) {
+        const bound = bind(r)
+        if (/\$\{aws:username\}/i.test(r) && !arn.includes(':user/')) continue // Role에는 사용자 이름이 없어 아무 대상과도 맞지 않는다
+        if (!isDenied(someName(bound))) partly.set(action, (conditional || bound.includes('${')) && (partly.get(action) ?? true))
+      }
       const service = action.split(':')[0]
       const level = d?.level ?? 'Unknown'
       const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
@@ -128,9 +137,6 @@ export async function permissions(client, arn) {
       scoped.set(action, [...list(scoped.get(action)), groups.get(same)])
     }
   }
-  const name = arn.split('/').at(-1)
-  // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
-  const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
   /** 이 대상에 닿는가: true | 'cond'(모르는 변수가 있음) | false */
   const reaches = (r, target) => {
     const bound = bind(r)

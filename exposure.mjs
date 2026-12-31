@@ -1,5 +1,5 @@
 // 권한이 뚫렸을 때 무엇이 새어 나가는지 판정한다. 정책 이름이 아니라 허용된 작업으로 본다.
-import { list, overlap } from './permissions.mjs'
+import { list, overlap, someName } from './permissions.mjs'
 import { joined, say } from './text.mjs'
 
 /** 내용을 바로 내려받는 작업. 묶어 둔 것은 다 있어야 한다. */
@@ -78,8 +78,11 @@ const blocked = (documents, action) => naming(documents, action, 'Deny').some((s
 export function takes(p, c) {
   if (c.note) return null // 실행 역할은 컨테이너 안에서 쓸 수 없고, 다른 계정의 Role은 한 번 더 넘어가야 한다
   if (c.type === 'EC2') {
-    const document = c.arn.replace(/:ec2:([^:]*):.*/, ':ssm:$1:*:document/*')
-    const action = TAKES.EC2.find((a) => p.allows(a, c.arn) && (a !== 'ssm:SendCommand' || p.allows(a, document)))
+    // SendCommand는 서버와 실행할 문서를 둘 다 허용해야 한다. 문서 하나라도 쓸 수 있으면 된다.
+    const [, partition, , region] = c.arn.split(':')
+    const documents = ['AWS-RunShellScript', 'AWS-RunPowerShellScript', someName('*')].map((name) => `arn:${partition}:ssm:${region}::document/${name}`)
+      .concat(p.scopes('ssm:SendCommand').flatMap((s) => s.except ? [] : s.resources).filter((r) => r.includes(':document/')).map(someName))
+    const action = TAKES.EC2.find((a) => p.allows(a, c.arn) && (a !== 'ssm:SendCommand' || documents.some((d) => p.allows(a, d))))
     return action ? { action, conditional: true } : null
   }
   if (c.type === 'ECS') return p.allows(TAKES.ECS[0]) ? { action: TAKES.ECS[0], conditional: true } : null
@@ -91,17 +94,20 @@ export function takes(p, c) {
 
 /**
  * 뚫렸을 때 할 수 있는 일 다섯 묶음: [{ group, how: 'yes' | 'cond' | 'unknown' | 'no', items }].
- * moves: 다른 권한을 얻는 길(호출하는 쪽이 계산). documents: 붙은 정책 문서. lost: 그 계정에서 읽지 못한 것. isUnread: 정책 내용을 못 읽었는가.
+ * moves: 다른 권한을 얻는 길(호출하는 쪽이 계산). documents: 붙은 정책 문서. lost: 그 계정에서 읽지 못한 것. hasLostAccount: 점검하려던 계정 가운데 못 읽은 것이 있는가. isUnread: 정책 내용을 못 읽었는가.
  */
-export function blast(p, { moves, documents, boundary, own, lost, isUnread }) {
+export function blast(p, { moves, documents, boundary, own, lost, hasLostAccount, isUnread }) {
   const kms = 'kms:ScheduleKeyDeletion'
   const canKms = naming(documents, kms, 'Allow').length && !blocked(documents, kms) && (!boundary || naming([boundary], kms, 'Allow').length)
-  const away = [...new Set(naming(documents, 'sts:AssumeRole', 'Allow').flatMap((st) => list(st.Resource)).map((r) => r.split(':')[4]).filter((a) => /^\d{12}$/.test(a) && !own.has(a)))]
+  // 넘어갈 Role이 있는 계정. 계정 번호 자리가 와일드카드면 못 읽은 계정도 들어간다.
+  const targets = blocked(documents, 'sts:AssumeRole') ? [] : naming(documents, 'sts:AssumeRole', 'Allow').flatMap((st) => st.NotResource ? ['*'] : list(st.Resource)).map((r) => r.split(':')[4] ?? '*')
+  const away = [...new Set(targets.filter((a) => /^\d{12}$/.test(a) && !own.has(a)))]
+  const intoLost = hasLostAccount && targets.some((a) => /[*?$]/.test(a))
   const lostCompute = Object.keys(TAKES).filter((type) => lost.has(type) && TAKES[type].some((a) => doable(p, a)))
   const groups = {
     data: [...Object.entries(DATA).map(([kind, actions]) => item(kind === 's3' && files(p) === 'version' ? 'data.s3-version' : `data.${kind}`, actions, p)),
       item('data.secrets', SECRETS, p), item('data.config', Object.values(CONFIG).flat(), p), item('data.snapshots', SNAPSHOTS, p)],
-    move: moves.some((m) => m.what === 'blast.is-admin') ? moves : [...moves, ...away.map((account) => ({ what: 'blast.away', account, how: 'unknown' })), ...lostCompute.map((type) => ({ what: 'blast.lost', type, how: 'unknown' })), lost.has('assume') && { what: 'blast.lost-callers', how: 'unknown' }],
+    move: moves.some((m) => m.what === 'blast.is-admin') ? moves : [...moves, ...away.map((account) => ({ what: 'blast.away', account, how: 'unknown' })), intoLost && { what: 'blast.lost-account', how: 'unknown' }, ...lostCompute.map((type) => ({ what: 'blast.lost', type, how: 'unknown' })), lost.has('assume') && { what: 'blast.lost-callers', how: 'unknown' }],
     stay: STAY.map((a) => item(a, [a], p)),
     hide: HIDE.map((a) => item(a, [a], p)),
     destroy: [...DESTROY.map((a) => item(a, [a], p)), canKms && { what: kms, how: 'cond' }],

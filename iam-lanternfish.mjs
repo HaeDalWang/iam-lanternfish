@@ -458,7 +458,7 @@ for (const p of principals) {
   if (p.path && strongest.get(p.path.at(-1).to)) p.path = [...p.path.slice(0, -1), { ...p.path.at(-1), conditional: true }]
   const { x, groups } = raw.get(p.arn)
   p.blast = blast(perms.get(p.arn), { moves: movesOf(p), documents: documentsOf([x, ...groups]), boundary: x.PermissionsBoundary && defaultDocs.get(x.PermissionsBoundary.PermissionsBoundaryArn),
-    own, lost: lost[p.account] ?? new Set(), isUnread: unread.has(p.arn) })
+    own, lost: lost[p.account] ?? new Set(), hasLostAccount: read.some((g) => !g), isUnread: unread.has(p.arn) })
   const attached = compute.filter((c) => c.role === p.arn)
   const servers = attached.length ? say('evidence.compute', { names: joined(attached.map(computeName), ', ') }) : undefined
   const outside = p.trusts.filter((t) => t.kind === 'AWS' && t.who !== '*' && !own.has(accountOf(t.who)))

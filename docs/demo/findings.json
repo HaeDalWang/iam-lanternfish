@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T06:54:45.588Z",
+ "generatedAt": "2026-12-31T07:02:12.278Z",
  "lang": "ko",
  "accounts": [
   {
@@ -58,7 +58,7 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T065439",
+  "since": "2026-12-31T070205",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
