@@ -78,6 +78,6 @@ export const REUSES = rows({
 })
 
 /** 신뢰 정책에 적히는 이름과 iam:PassedToService 값이 다른 서비스. AWS Service Authorization Reference에서 확인했다. */
-export const PASSED_AS = { [name('tasks.apprunner')]: [name('bullet')], [name('braket')]: [name('sagemaker')] }
+export const PASSED_AS = { [name('tasks.apprunner')]: [name('bullet')] }
 /** 이 Role을 그 서비스가 쓸 수 있는가. Cognito만 Service가 아니라 Federated로 적는다. */
 export const trustsService = (role, service) => role.trusts.some((t) => (t.kind === 'Service' || t.kind === 'Federated') && t.who === service)
