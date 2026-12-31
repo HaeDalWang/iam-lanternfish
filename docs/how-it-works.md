@@ -59,6 +59,7 @@ Each risk item gets a unique ID (criterion + user/role + evidence) to compare wi
 
 - **Unreadable policies are raised to `Check immediately`**: They are not treated as having no permissions. This was added after a role deleted mid-read once came back as "no risk".
 - **Empty conditions (`"Condition": {}`) are treated the same as no conditions**: This was fixed after an empty condition was once misclassified as "conditional". Both cases above have automated tests.
+- **The tool stops without output if it cannot read back every stored account**: A missing account hides cross-account paths. This happened on Linux when the output path contained uppercase letters, and is fixed.
 - **Verified with AWS Policy Simulator**: In a comparison of 2,052 cases in a single real account, 0 cases were reported as not allowed when actually allowed. The 11 cases reported as allowed when actually not allowed were fixed by filtering out invalid resource-action combinations. In a later sample of 479 cases, 1 was reported as allowed when it was not. Conditional permissions are excluded from this comparison and shown as "only when conditions match".
 
 ## Permissions

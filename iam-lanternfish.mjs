@@ -37,9 +37,13 @@ const accounts = []
 const assumed = {} // 역할 ARN → 최근 7일 { service, other, who }
 const CAP = 2000
 const unread = new Map() // 정책 내용을 못 읽은 사용자·Role → 정책 이름
-const dir = resolve(opt.out, new Date().toISOString().slice(0, 19).replaceAll(':', ''))
+const outRoot = resolve(opt.out)
+const dir = join(outRoot, new Date().toISOString().slice(0, 19).replaceAll(':', ''))
 mkdirSync(dir, { recursive: true, mode: 0o700 })
-const store = createStorageClient({ type: 'file', path: join(dir, 'iam-data') }, 'aws', true)
+// iam-collect는 저장할 때만 경로를 소문자로 바꾼다. 경로에 대문자가 있으면 리눅스에서 계정 목록이 비므로 소문자 상대 경로를 쓴다.
+process.chdir(dir)
+const storage = { type: 'file', path: 'iam-data' }
+const store = createStorageClient(storage, 'aws', true)
 const cache = new URL('./cache/', import.meta.url).pathname
 mkdirSync(cache, { recursive: true })
 const enc = (d) => d && encodeURIComponent(JSON.stringify(d))
@@ -139,9 +143,12 @@ if (!accounts.length) { console.error(notRead); process.exit(1) }
 
 // ---------- 2. 계산 ----------
 const configFile = join(dir, 'iam-collect.json')
-writeFileSync(configFile, JSON.stringify({ iamCollectVersion: '0.1.244', storage: { type: 'file', path: join(dir, 'iam-data') } }))
+writeFileSync(configFile, JSON.stringify({ iamCollectVersion: '0.1.244', storage }))
 const configs = await loadCollectConfigs([configFile])
 const client = await getCollectClient(configs, 'aws')
+// 계정이 하나라도 빠지면 계정을 넘는 경로를 못 찾고도 안전하다고 나온다
+const stored = await client.allAccounts()
+if (accounts.some((a) => !stored.includes(a.id))) throw new Error(`저장한 계정을 다시 읽지 못함: ${accounts.map((a) => a.id)} 중 ${stored.join(', ') || '없음'}`)
 
 /** 와일드카드가 든 두 문자열이 같은 문자열을 가리킬 수 있는가 */
 function overlap(a, b) {
@@ -331,8 +338,8 @@ for (const p of principals) {
 // ---------- 3. 쓰기 ----------
 const rank = { 높음: 0, 중간: 1, 낮음: 2 }
 findings.sort((a, b) => rank[a.severity] - rank[b.severity] || a.id.localeCompare(b.id))
-const prevDir = readdirSync(resolve(opt.out)).sort().filter((d) => join(resolve(opt.out), d) < dir && existsSync(join(opt.out, d, 'findings.json'))).at(-1)
-const prev = prevDir && JSON.parse(readFileSync(join(opt.out, prevDir, 'findings.json')))
+const prevDir = readdirSync(outRoot).sort().filter((d) => join(outRoot, d) < dir && existsSync(join(outRoot, d, 'findings.json'))).at(-1)
+const prev = prevDir && JSON.parse(readFileSync(join(outRoot, prevDir, 'findings.json')))
 // 이번에 읽은 계정끼리만 비교한다. 못 읽은 계정이 '해결됨'으로 보이면 안 된다.
 const same = (f) => own.has(f.principal.split(':')[4]) && prev.accounts.some((a) => a.id === f.principal.split(':')[4])
 const changes = prev && {
