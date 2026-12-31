@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T05:43:53.123Z",
+ "generatedAt": "2026-12-31T05:48:26.939Z",
  "accounts": [
   {
    "id": "444455556666",
@@ -25,10 +25,11 @@
   "버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐",
   "시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈",
   "관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐",
+  "EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음",
   "최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈"
  ],
  "changes": {
-  "since": "2026-12-31T054345",
+  "since": "2026-12-31T054817",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -47,10 +48,10 @@
   ]
  },
  "counts": {
-  "principals": 24,
-  "compute": 9,
+  "principals": 27,
+  "compute": 12,
   "high": 8,
-  "all": 26
+  "all": 27
  },
  "findings": [
   {
@@ -114,7 +115,7 @@
    "rule": "trust-github",
    "principal": "arn:aws:iam::111122223333:role/github-deploy",
    "text": "GitHub Actions 저장소 미제한",
-   "evidence": "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"
+   "evidence": "token.actions.githubusercontent.com, sub 조건 없음"
   },
   {
    "id": "many-callers|arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2|",
@@ -213,6 +214,14 @@
    "rule": "power-secrets",
    "principal": "arn:aws:iam::444455556666:role/old-jenkins",
    "text": "시크릿·SSM 파라미터 전체 읽기"
+  },
+  {
+   "id": "trust-eks|arn:aws:iam::111122223333:role/log-shipper|arn:aws:iam::111122223333:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE",
+   "severity": "중간",
+   "rule": "trust-eks",
+   "principal": "arn:aws:iam::111122223333:role/log-shipper",
+   "text": "클러스터의 모든 파드가 assume 가능",
+   "evidence": "oidc.eks.ap-northeast-2.amazonaws.com, sub: system:serviceaccount:*"
   },
   {
    "id": "trust-external-cond|arn:aws:iam::111122223333:role/monitoring-integration|arn:aws:iam::888877776666:root",

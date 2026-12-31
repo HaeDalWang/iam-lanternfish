@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { iamActionDetails, iamActionsForService, iamResourceTypeDetails, iamServiceKeys } from '@actsecurity/iam-data'
+import { irsaOf, openTrust } from './trust.mjs'
 import { getCollectClient, loadCollectConfigs, principalCan, whoCan } from '@actsecurity/iam-lens'
 // ponytail: iam-collect 내부 파일을 직접 부른다. 버전을 올릴 때 이 두 줄이 깨질 수 있다.
 const collect = new URL('./node_modules/@actsecurity/iam-collect/dist/esm/', import.meta.url)
@@ -57,6 +58,20 @@ async function managedPolicy(profile, p) {
   return doc
 }
 
+/** 한 리전의 EKS Pod Identity 연결 전부. 목록 API는 Role을 주지 않아서 하나씩 물어야 한다. */
+async function podIdentities(profile, region) {
+  const eks = (...args) => aws(profile, region, 'eks', ...args)
+  const { clusters } = await eks('list-clusters')
+  const queue = (await Promise.all(clusters.map((cluster) =>
+    eks('list-pod-identity-associations', '--cluster-name', cluster, '--query', 'associations[].associationId').then((ids) => list(ids).map((id) => ({ cluster, id })))))).flat()
+  const found = []
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let q; (q = queue.pop());) found.push({ cluster: q.cluster, ...await eks('describe-pod-identity-association', '--cluster-name', q.cluster, '--association-id', q.id,
+      '--query', 'association.{ns:namespace,sa:serviceAccount,role:roleArn,target:targetRoleArn}') })
+  }))
+  return found
+}
+
 async function readAccount(profile) {
   const id = (await aws(profile, regions[0], 'sts', 'get-caller-identity')).Account
   const miss = (what, reason) => notRead.push({ account: id, what, reason })
@@ -99,6 +114,11 @@ async function readAccount(profile) {
           }
           if (list(r).length >= CAP) miss(`${event} 기록 ${region}`, `최근 ${CAP}건까지만 셈`)
         }, (e) => miss(`${event} 기록 ${region}`, why(e)))
+    // 이 서비스를 신뢰하는 Role이 없으면 이어질 것도 없으므로 묻지 않는다
+    if (g.RoleDetailList.some((x) => list(x.AssumeRolePolicyDocument.Statement).some((st) => list(st.Principal?.Service).includes('pods.eks.amazonaws.com'))))
+      await podIdentities(profile, region).then((all) => all.forEach((a) => {
+        for (const role of new Set([a.role, a.target].filter(Boolean))) add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, role)
+      }), (e) => miss(`EKS Pod Identity ${region}`, why(e)))
     const recording = await aws(profile, region, 'configservice', 'describe-configuration-recorder-status')
       .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(`Lambda·ECS ${region}`, why(e)) })
     if (recording === undefined) return
@@ -335,6 +355,11 @@ for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g
     for (const [kind, who] of st.Principal === '*' ? [['AWS', '*']] : Object.entries(st.Principal ?? {}))
       for (const w of list(who)) node.trusts.push({ kind, who: w, condition: conditionOf(st) })
   }
+  // IRSA는 신뢰 정책에 적힌 서비스 어카운트가 곧 이 Role을 쓰는 컴퓨트다
+  for (const irsa of node.trusts.map(irsaOf).filter(Boolean)) for (const name of irsa.names) {
+    const id = `EKS:${node.account}:${irsa.region}:${irsa.cluster}:${name}:${node.name}`
+    if (!compute.some((c) => c.id === id)) compute.push({ id, type: 'EKS', name: name === '*' ? '모든 파드' : name, account: node.account, region: irsa.region, role: x.Arn })
+  }
   perms.set(x.Arn, p)
   raw.set(x.Arn, { x, groups: g.GroupDetailList.filter((y) => list(x.GroupList).includes(y.GroupName)), all: g.GroupDetailList })
   principals.push(node)
@@ -504,7 +529,8 @@ for (const p of principals) {
   const servers = attached.length ? `연결된 컴퓨트: ${attached.map((c) => c.name).join(', ')}` : undefined
   const outside = p.trusts.filter((t) => t.kind === 'AWS' && t.who !== '*' && !own.has(accountOf(t.who)))
   const strong = p.path || strongest.has(p.arn) || p.powers.includes('broad')
-  const open = outside.some((t) => !t.condition) || p.trusts.some((t) => t.who === '*' && !t.condition)
+  const opened = new Map(p.trusts.map((t) => [t, openTrust(t)]).filter(([, o]) => o))
+  const open = opened.size > 0 || outside.some((t) => !t.condition) || p.trusts.some((t) => t.who === '*' && !t.condition)
   if (unread.has(p.arn)) add('높음', 'policy-unread', unread.get(p.arn))
   for (const w of p.powers) {
     const cause = ['raise', 'admin-cond'].includes(w) ? raised[p.arn] : undefined
@@ -514,7 +540,11 @@ for (const p of principals) {
   for (const t of p.trusts) {
     if (t.who === '*') add(t.condition ? '중간' : '높음', 'trust-anyone', t.condition ? '조건 있음' : '조건 없음')
     else if (outside.includes(t)) add(!t.condition ? (strong ? '높음' : '중간') : strong ? '중간' : '낮음', t.condition ? 'trust-external-cond' : 'trust-external', t.who)
-    else if (t.kind === 'Federated' && t.who.includes('token.actions.githubusercontent.com') && !JSON.stringify(t.condition ?? '').includes(':sub')) add('높음', 'trust-github', t.who)
+    else if (opened.has(t)) {
+      const { rule, evidence } = opened.get(t)
+      // 인터넷의 누구나 쓰는 제공자는 권한과 관계없이 급하다. EKS는 클러스터 안에서만 열린 것이다.
+      add(rule !== 'trust-eks' || strong ? '높음' : '중간', rule, evidence, t.who)
+    }
   }
   const callers = new Set(hops.filter((h) => h.how === 'assume' && h.to === p.arn).map((h) => h.from)).size
   if (callers >= 5) add(strong ? '중간' : '낮음', 'many-callers', `${callers}개`, '')
@@ -539,6 +569,7 @@ const limits = [
   '버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐',
   '시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈',
   '관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐',
+  'EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음',
   '최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈',
 ]
 const head = { generatedAt: new Date().toISOString(), accounts, regions, notRead, limits }

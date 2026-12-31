@@ -49,7 +49,8 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 </picture>
 
 - 정책에 적힌 글자가 아니라 와일드카드, Deny, 권한 경계까지 반영해 실제로 허용되는 작업을 계산합니다. 계산에는 오픈소스 `iam-lens`를 씁니다.
-- assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS에 붙은 Role까지 연결합니다.
+- assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
+- GitHub Actions, GitLab, Terraform Cloud, EKS 같은 OIDC 신뢰 정책이 다른 조직이나 모든 파드에 열려 있는지 찾습니다. 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다.
 - CloudTrail에서 최근 7일간 Role이 실제로 assume된 횟수를 사람·다른 계정과 AWS 서비스로 나눠 셉니다. 지난 점검과 비교해 신규 위험과 해소된 위험도 보여 줍니다.
 - 읽지 못한 곳은 숨기지 않고 "조회 실패"로 표시합니다. 정책 내용을 못 읽으면 "권한 계산 불가"를 가장 높은 위험도로 올립니다.
 
@@ -78,7 +79,9 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 - SSM이나 SSH로 EC2에 접속해 그 서버의 Role을 쓰는 경로나 기존 Lambda 코드를 바꾸는 경로는 빠집니다.
 - 액세스 키 나이는 보지 않습니다.
 - Lambda와 ECS 연결은 AWS Config가 켜진 리전에서만 나옵니다.
-- 여러 계정, Lambda·ECS 연결, 권한 경계는 실제 계정에서 아직 시험하지 못했습니다. 앞의 두 가지는 가상 데이터로만 시험했습니다.
+- EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 보여 줍니다. 그 파드가 실제로 떠 있는지는 확인하지 않습니다.
+- AWS 표에 없는 OIDC 제공자(직접 운영하는 GitLab, Google 등)는 열려 있는지 판정하지 않습니다.
+- 여러 계정, Lambda·ECS·EKS 연결, OIDC 신뢰 정책 판정, 권한 경계는 실제 계정에서 아직 시험하지 못했습니다. 가상 데이터로만 시험했습니다.
 - 화면은 한국어만 있습니다.
 
 ## 보안

@@ -22,6 +22,7 @@ flowchart LR
 
 - **IAM**: 계정 전체 IAM 정보(`get-account-authorization-details`)와 붙어 있는 AWS 관리형 정책의 현재 버전을 읽습니다. 관리형 정책 버전은 내용이 바뀌지 않으므로 `cache/`에 두고 다시 씁니다.
 - **컴퓨트**: EC2 인스턴스와 AWS Config에 기록된 Lambda·ECS의 Role을 읽습니다. `lambda:ListFunctions`와 `ecs:DescribeTaskDefinition` 응답에는 환경변수 값이 들어 있고 빼는 옵션이 없어, 비밀값이 도구로 들어오지 않도록 AWS Config로 읽습니다(Config가 켜진 리전에서만 나옵니다).
+- **EKS**: IRSA는 신뢰 정책에 적힌 네임스페이스와 서비스 어카운트를 그대로 컴퓨트로 봅니다. Pod Identity는 `pods.eks.amazonaws.com`을 신뢰하는 Role이 있을 때만 클러스터마다 연결 목록을 읽습니다. 목록 API(`ListPodIdentityAssociations`)는 Role을 주지 않아서 연결 하나마다 `DescribePodIdentityAssociation`을 부릅니다.
 - **CloudTrail**: 최근 7일간 Role이 실제로 assume된 기록을 읽습니다. "사람·다른 계정"과 "AWS 서비스" 두 가지로 나눠 횟수만 남기고 원문은 저장하지 않습니다.
 
 ## 2. 권한 계산
@@ -34,7 +35,7 @@ flowchart LR
 
 ## 3. 연결 찾기
 
-EC2·Lambda·ECS에 붙은 Role과 계정 간 경로를 포함해 권한이 이어지는 연결을 찾습니다.
+EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이 이어지는 연결을 찾습니다.
 
 - **assume**: 신뢰 정책과 호출하는 쪽 권한이 둘 다 허용할 때만 연결합니다.
 - **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인하며, 서비스 7종(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions)을 대상으로 합니다.
@@ -48,10 +49,20 @@ EC2·Lambda·ECS에 붙은 Role과 계정 간 경로를 포함해 권한이 이�
 
 | 위험도 | 기준 |
 | --- | --- |
-| 즉시 확인 | 관리자급 권한(관리자, 조건이 맞을 때 관리자, 거의 모든 권한, IAM 정책 무제한 변경, 자신을 관리자로 바꿀 수 있음, PassRole 무제한)이나 관리자로 가는 경로가 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>신뢰 정책의 `Principal`이 `*`이고 조건 없음 (조건이 있으면 `확인 권장`)<br>GitHub Actions 신뢰 정책에 저장소 제한(`sub`)이 없음<br>정책 내용을 읽지 못함 |
-| 확인 권장 | 위의 관리자급 권한이나 경로가 있지만 컴퓨트·외부 연결은 없음<br>시크릿이나 SSM 파라미터를 대상 제한 없이 읽음<br>외부 계정이 조건 없이 assume 가능 |
+| 즉시 확인 | 관리자급 권한(관리자, 조건이 맞을 때 관리자, 거의 모든 권한, IAM 정책 무제한 변경, 자신을 관리자로 바꿀 수 있음, PassRole 무제한)이나 관리자로 가는 경로가 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>신뢰 정책의 `Principal`이 `*`이고 조건 없음 (조건이 있으면 `확인 권장`)<br>GitHub Actions나 여러 고객이 함께 쓰는 외부 IdP(GitLab, Terraform Cloud 등)의 신뢰 정책이 조직을 제한하지 않음<br>EKS 클러스터의 모든 파드가 assume할 수 있고 관리자급 권한이 있음<br>정책 내용을 읽지 못함 |
+| 확인 권장 | 위의 관리자급 권한이나 경로가 있지만 컴퓨트·외부 연결은 없음<br>시크릿이나 SSM 파라미터를 대상 제한 없이 읽음<br>외부 계정이 조건 없이 assume 가능<br>EKS 클러스터의 모든 파드가 assume 가능 |
 | 추후 확인 | 외부 계정이 조건부로 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>5개 이상 주체가 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>90일 넘게 미사용(IAM의 `RoleLastUsed` 기준) |
 | 탐지 없음 | 위 기준에 걸리지 않음(안전하다는 뜻은 아님) |
+
+### OIDC 신뢰 정책
+
+제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다. AWS는 신뢰 정책을 새로 만들거나 고칠 때만 이 조건을 확인하므로 옛 Role에는 빠져 있을 수 있습니다. 조건이 있어도 값이 조직을 정하지 않으면 걸립니다.
+
+| 제공자 | 걸리는 예 | 걸리지 않는 예 |
+| --- | --- | --- |
+| EKS IRSA | `sub` 없음, `system:serviceaccount:*` | `system:serviceaccount:payments:*` |
+| GitHub Actions | `sub` 없음, `repo:*`, `repo:acme*` | `repo:acme/*`, `job_workflow_ref`가 `acme/…` |
+| GitLab, Terraform Cloud 등 | `sub`(제공자에 따라 `aud`) 없음, `organization:*` | `organization:acme:*` |
 
 ## 5. 지난 점검과 비교
 
@@ -83,7 +94,10 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
         "ec2:DescribeInstances",
         "cloudtrail:LookupEvents",
         "config:DescribeConfigurationRecorderStatus",
-        "config:SelectResourceConfig"
+        "config:SelectResourceConfig",
+        "eks:ListClusters",
+        "eks:ListPodIdentityAssociations",
+        "eks:DescribePodIdentityAssociation"
       ],
       "Resource": "*"
     }
@@ -96,6 +110,7 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 | 경로 | 역할 |
 | --- | --- |
 | `iam-lanternfish.mjs` | 읽기, 계산, 판정, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
+| `trust.mjs` | OIDC 신뢰 정책 판정 |
 | `rules.json` | 판정 기준의 이름과 설명 |
 | `view.html` | 화면 틀. 여기에 데이터를 넣어 `map.html`을 만듭니다. |
 | `demo/` | 가상 회사 데이터와 가짜 `aws` CLI |
