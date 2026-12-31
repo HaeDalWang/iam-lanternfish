@@ -28,6 +28,7 @@ npm run demo
 # 내 계정 (프로필 여러 개는 쉼표로)
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
 
+# 영어로 보기 (화면에서도 바꿀 수 있습니다): --lang en
 # 옵션 전체
 node iam-lanternfish.mjs --help
 ```
@@ -62,7 +63,7 @@ node iam-lanternfish.mjs --help
 | 파일 | 용도 |
 | --- | --- |
 | `map.html` | 사람이 보는 결과입니다. 외부 요청을 하지 않습니다. |
-| `findings.json` | AI 에이전트나 스크립트에서 읽는 결과입니다. |
+| `findings.json` | AI 에이전트나 스크립트에서 읽는 결과입니다. 위험도는 `high`·`medium`·`low`이고 문구는 한국어(`ko`)와 영어(`en`)가 같이 들어 있습니다. |
 | `map.json` | 전체 데이터입니다. |
 
 ## 얼마나 정확한가요
@@ -85,7 +86,6 @@ node iam-lanternfish.mjs --help
 - EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 보여 줍니다. 그 파드가 실제로 떠 있는지는 확인하지 않습니다.
 - AWS 표에 없는 OIDC 제공자(직접 운영하는 GitLab, Google 등)는 열려 있는지 판정하지 않습니다.
 - 여러 계정, Lambda·ECS·EKS 연결, OIDC 신뢰 정책 판정, 권한 경계는 실제 계정에서 아직 시험하지 못했습니다. 가상 데이터로만 시험했습니다.
-- 화면은 한국어만 있습니다.
 
 ## 보안
 

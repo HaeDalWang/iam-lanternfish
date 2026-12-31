@@ -27,8 +27,8 @@ export function fakeAws(env = {}) {
 export const start = (args, env = fakeAws(), tool = join(here, '../iam-lanternfish.mjs')) =>
   spawnSync(process.execPath, [tool, ...args], { env, encoding: 'utf8' })
 
-export function run(out, env = {}, profiles = 'acme-prod,acme-shared', tool = undefined) {
-  const { status, stdout, stderr } = start(['--profiles', profiles, '--regions', 'ap-northeast-2', '--out', out], fakeAws(env), tool)
+export function run(out, env = {}, profiles = 'acme-prod,acme-shared', { tool, lang = 'ko' } = {}) {
+  const { status, stdout, stderr } = start(['--profiles', profiles, '--regions', 'ap-northeast-2', '--out', out, '--lang', lang], fakeAws(env), tool)
   if (status !== 0) throw new Error(`iam-lanternfish 실패(${status}): ${stderr}`)
   const dir = join(out, readdirSync(out).sort().at(-1))
   return { dir, stdout, ...JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8')) }

@@ -4,11 +4,11 @@
 
 A command-line tool that reads IAM across multiple AWS accounts and outputs a single HTML file. It installs no servers, databases, or agents. It sends only read commands to AWS.
 
-[한국어](README.ko.md) · [Quick start](#quick-start) · [Live demo](https://haedalwang.github.io/iam-lanternfish/demo/) · [How it works](docs/how-it-works.md)
+[한국어](README.ko.md) · [Quick start](#quick-start) · [Live demo](https://haedalwang.github.io/iam-lanternfish/demo/#lang=en) · [How it works](docs/how-it-works.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/map-dark.png">
-  <img src="docs/img/map.png" alt="Map showing a privilege escalation path from an external account to admin">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/map-en-dark.png">
+  <img src="docs/img/map-en.png" alt="Map showing a privilege escalation path from an external account to admin">
 </picture>
 
 The real tool computed this screen from made-up data: 2 accounts of a fictional company, acme. An external partner account (`777788889999`) can enter through the `partner-support` Role with no conditions. From there it is 2 steps to admin: assume the CDK deploy Role, then PassRole to CloudFormation.
@@ -26,13 +26,13 @@ npm ci --ignore-scripts
 npm run demo
 
 # Your account (comma-separated for multiple profiles)
-node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1 --lang en
 
 # All options
-node iam-lanternfish.mjs --help
+node iam-lanternfish.mjs --help --lang en
 ```
 
-The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser.
+The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser. The default language is Korean; `--lang en` or the menu at the top of the screen switches to English.
 
 ## Why I built this
 
@@ -47,22 +47,22 @@ The output has 3 views. All three share the same selection.
 - **Table**: Shows one row per Role with the risks it triggers.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/ask-dark.png">
-  <img src="docs/img/ask.png" alt="Key questions view answering who can use admin privileges by showing paths">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/ask-en-dark.png">
+  <img src="docs/img/ask-en.png" alt="Key questions view answering who can use admin privileges by showing paths">
 </picture>
 
 - Instead of checking raw policy text, it evaluates effectively allowed actions by accounting for wildcards, Deny, and permission boundaries. It uses open-source `iam-lens` for evaluation.
 - Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
 - Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
-- Unreadable data is never hidden; it is listed as failed to read ("조회 실패"). If policy content cannot be read, the Role is raised at the highest severity.
+- Unreadable data is never hidden; it is listed as failed to read. If policy content cannot be read, the Role is raised at the highest severity.
 
 ## Output files
 
 | File | Purpose |
 | --- | --- |
 | `map.html` | Output for humans to read. Makes no external requests. |
-| `findings.json` | Output for AI agents or scripts to read. |
+| `findings.json` | Output for AI agents or scripts to read. Severity is `high`, `medium`, or `low`, and messages come in Korean (`ko`) and English (`en`). |
 | `map.json` | Full data. |
 
 ## How accurate is it
@@ -85,7 +85,6 @@ These numbers only measure whether each single action is allowed. They do not me
 - EKS IRSA is shown from the service account written in the trust policy. Whether that pod is actually running is not checked.
 - OIDC providers that are not in the AWS table (self-hosted GitLab, Google, and others) are not judged as open or closed.
 - Multiple accounts, Lambda/ECS/EKS connections, OIDC trust policy checks, and permission boundaries have not been tested in real accounts yet. They have only been tested with synthetic data.
-- The UI and the messages in `findings.json` are in Korean only.
 
 ## Security
 

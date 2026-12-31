@@ -1,5 +1,6 @@
 {
- "generatedAt": "2026-12-31T05:57:54.027Z",
+ "generatedAt": "2026-12-31T06:06:36.209Z",
+ "lang": "ko",
  "accounts": [
   {
    "id": "444455556666",
@@ -16,21 +17,48 @@
  "notRead": [
   {
    "account": "444455556666",
-   "what": "Lambda·ECS ap-northeast-2",
-   "reason": "AWS Config 기록이 꺼져 있음"
+   "what": {
+    "ko": "Lambda·ECS ap-northeast-2",
+    "en": "Lambda and ECS ap-northeast-2"
+   },
+   "reason": {
+    "ko": "AWS Config 기록이 꺼져 있음",
+    "en": "AWS Config recording is off"
+   }
   }
  ],
  "limits": [
-  "SCP·RCP는 반영하지 않음: 실제로는 막힌 권한이 가능하다고 나올 수 있음",
-  "버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐",
-  "시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈",
-  "관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐",
-  "EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음",
-  "AWS가 조건을 정해 둔 제공자와 EKS 말고 다른 OIDC 제공자(Google, 직접 운영하는 GitLab 등)는 열려 있는지 판정하지 않음",
-  "최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈"
+  {
+   "ko": "SCP·RCP는 반영하지 않음: 실제로는 막힌 권한이 가능하다고 나올 수 있음",
+   "en": "SCPs and RCPs are not applied: permissions they block may still appear as allowed"
+  },
+  {
+   "ko": "버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐",
+   "en": "Resource policies such as those on buckets and KMS keys are not applied: access allowed only there is missing"
+  },
+  {
+   "ko": "시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈",
+   "en": "Secrets and PassRole flags count only permissions with no target restriction and no conditions"
+  },
+  {
+   "ko": "관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐",
+   "en": "Paths to admin follow only assume, IAM changes, and PassRole (7 services): connecting to servers or changing existing Lambda code is not included"
+  },
+  {
+   "ko": "EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음",
+   "en": "EKS IRSA is shown from the service account in the trust policy: whether that pod is running is not checked"
+  },
+  {
+   "ko": "AWS가 조건을 정해 둔 제공자와 EKS 말고 다른 OIDC 제공자(Google, 직접 운영하는 GitLab 등)는 열려 있는지 판정하지 않음",
+   "en": "OIDC providers other than EKS and those AWS sets conditions for (Google, self-hosted GitLab, and so on) are not judged as open or closed"
+  },
+  {
+   "ko": "최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈",
+   "en": "Recent assume counts cover only 7 days of CloudTrail in the regions that were read"
+  }
  ],
  "changes": {
-  "since": "2026-12-31T055746",
+  "since": "2026-12-31T060623",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -40,11 +68,17 @@
   "resolved": [
    {
     "id": "trust-external|arn:aws:iam::444455556666:role/temp-debug|arn:aws:iam::777788889999:root",
-    "severity": "중간",
+    "severity": "medium",
     "rule": "trust-external",
     "principal": "arn:aws:iam::444455556666:role/temp-debug",
-    "text": "조건 없는 외부 계정 assume",
-    "evidence": "arn:aws:iam::777788889999:root"
+    "text": {
+     "ko": "조건 없는 외부 계정 assume",
+     "en": "External account can assume, no conditions"
+    },
+    "evidence": {
+     "ko": "arn:aws:iam::777788889999:root",
+     "en": "arn:aws:iam::777788889999:root"
+    }
    }
   ]
  },
@@ -57,212 +91,353 @@
  "findings": [
   {
    "id": "path-admin|arn:aws:iam::111122223333:role/batch-runner|",
-   "severity": "높음",
+   "severity": "high",
    "rule": "path-admin",
    "principal": "arn:aws:iam::111122223333:role/batch-runner",
-   "text": "관리자로 권한 상승 가능",
-   "evidence": "1단계"
+   "text": {
+    "ko": "관리자로 권한 상승 가능",
+    "en": "Can escalate to admin"
+   },
+   "evidence": {
+    "ko": "1단계",
+    "en": "1 step"
+   }
   },
   {
    "id": "path-admin|arn:aws:iam::111122223333:role/partner-support|",
-   "severity": "높음",
+   "severity": "high",
    "rule": "path-admin",
    "principal": "arn:aws:iam::111122223333:role/partner-support",
-   "text": "관리자로 권한 상승 가능",
-   "evidence": "2단계"
+   "text": {
+    "ko": "관리자로 권한 상승 가능",
+    "en": "Can escalate to admin"
+   },
+   "evidence": {
+    "ko": "2단계",
+    "en": "2 steps"
+   }
   },
   {
    "id": "path-admin|arn:aws:iam::444455556666:role/ci-runner|",
-   "severity": "높음",
+   "severity": "high",
    "rule": "path-admin",
    "principal": "arn:aws:iam::444455556666:role/ci-runner",
-   "text": "관리자로 권한 상승 가능",
-   "evidence": "2단계"
+   "text": {
+    "ko": "관리자로 권한 상승 가능",
+    "en": "Can escalate to admin"
+   },
+   "evidence": {
+    "ko": "2단계",
+    "en": "2 steps"
+   }
   },
   {
    "id": "power-admin|arn:aws:iam::111122223333:role/data-migration-lambda|",
-   "severity": "높음",
+   "severity": "high",
    "rule": "power-admin",
    "principal": "arn:aws:iam::111122223333:role/data-migration-lambda",
-   "text": "계정 전체 관리자 권한",
-   "evidence": "연결된 컴퓨트: migrate-orders-2025"
+   "text": {
+    "ko": "계정 전체 관리자 권한",
+    "en": "Full admin access to the account"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: migrate-orders-2025",
+    "en": "Attached compute: migrate-orders-2025"
+   }
   },
   {
    "id": "power-broad|arn:aws:iam::111122223333:role/partner-support|",
-   "severity": "높음",
+   "severity": "high",
    "rule": "power-broad",
    "principal": "arn:aws:iam::111122223333:role/partner-support",
-   "text": "IAM 제외 거의 모든 권한"
+   "text": {
+    "ko": "IAM 제외 거의 모든 권한",
+    "en": "Nearly all permissions except IAM"
+   }
   },
   {
    "id": "power-passrole|arn:aws:iam::111122223333:role/batch-runner|",
-   "severity": "높음",
+   "severity": "high",
    "rule": "power-passrole",
    "principal": "arn:aws:iam::111122223333:role/batch-runner",
-   "text": "대상 제한 없는 PassRole",
-   "evidence": "연결된 컴퓨트: batch-1 (i-0a1b2c3d4e5f60003)"
+   "text": {
+    "ko": "대상 제한 없는 PassRole",
+    "en": "PassRole with no target restriction"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: batch-1 (i-0a1b2c3d4e5f60003)",
+    "en": "Attached compute: batch-1 (i-0a1b2c3d4e5f60003)"
+   }
   },
   {
    "id": "trust-external|arn:aws:iam::111122223333:role/partner-support|arn:aws:iam::777788889999:root",
-   "severity": "높음",
+   "severity": "high",
    "rule": "trust-external",
    "principal": "arn:aws:iam::111122223333:role/partner-support",
-   "text": "조건 없는 외부 계정 assume",
-   "evidence": "arn:aws:iam::777788889999:root"
+   "text": {
+    "ko": "조건 없는 외부 계정 assume",
+    "en": "External account can assume, no conditions"
+   },
+   "evidence": {
+    "ko": "arn:aws:iam::777788889999:root",
+    "en": "arn:aws:iam::777788889999:root"
+   }
   },
   {
    "id": "trust-github|arn:aws:iam::111122223333:role/github-deploy|arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com",
-   "severity": "높음",
+   "severity": "high",
    "rule": "trust-github",
    "principal": "arn:aws:iam::111122223333:role/github-deploy",
-   "text": "GitHub Actions 저장소 미제한",
-   "evidence": "token.actions.githubusercontent.com, sub 조건 없음"
+   "text": {
+    "ko": "GitHub Actions 저장소 미제한",
+    "en": "GitHub Actions not limited to your repositories"
+   },
+   "evidence": {
+    "ko": "token.actions.githubusercontent.com, sub 조건 없음",
+    "en": "token.actions.githubusercontent.com, no sub condition"
+   }
   },
   {
    "id": "many-callers|arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "many-callers",
    "principal": "arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2",
-   "text": "5개 이상 주체가 assume 가능",
-   "evidence": "8개"
+   "text": {
+    "ko": "5개 이상 주체가 assume 가능",
+    "en": "5 or more principals can assume"
+   },
+   "evidence": {
+    "ko": "8개",
+    "en": "8 principals"
+   }
   },
   {
    "id": "path-admin|arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "path-admin",
    "principal": "arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2",
-   "text": "관리자로 권한 상승 가능",
-   "evidence": "1단계"
+   "text": {
+    "ko": "관리자로 권한 상승 가능",
+    "en": "Can escalate to admin"
+   },
+   "evidence": {
+    "ko": "1단계",
+    "en": "1 step"
+   }
   },
   {
    "id": "power-admin-cond|arn:aws:iam::111122223333:role/break-glass|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-admin-cond",
    "principal": "arn:aws:iam::111122223333:role/break-glass",
-   "text": "조건이 맞을 때 관리자",
-   "evidence": "조건: aws:MultiFactorAuthPresent"
+   "text": {
+    "ko": "조건이 맞을 때 관리자",
+    "en": "Admin when conditions match"
+   },
+   "evidence": {
+    "ko": "조건: aws:MultiFactorAuthPresent",
+    "en": "Conditions: aws:MultiFactorAuthPresent"
+   }
   },
   {
    "id": "power-admin|arn:aws:iam::111122223333:role/cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-admin",
    "principal": "arn:aws:iam::111122223333:role/cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2",
-   "text": "계정 전체 관리자 권한"
+   "text": {
+    "ko": "계정 전체 관리자 권한",
+    "en": "Full admin access to the account"
+   }
   },
   {
    "id": "power-admin|arn:aws:iam::111122223333:role/terraform-cloud|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-admin",
    "principal": "arn:aws:iam::111122223333:role/terraform-cloud",
-   "text": "계정 전체 관리자 권한"
+   "text": {
+    "ko": "계정 전체 관리자 권한",
+    "en": "Full admin access to the account"
+   }
   },
   {
    "id": "power-admin|arn:aws:iam::111122223333:user/minji.ops|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-admin",
    "principal": "arn:aws:iam::111122223333:user/minji.ops",
-   "text": "계정 전체 관리자 권한"
+   "text": {
+    "ko": "계정 전체 관리자 권한",
+    "en": "Full admin access to the account"
+   }
   },
   {
    "id": "power-admin|arn:aws:iam::444455556666:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_Admin_0123456789abcdef|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-admin",
    "principal": "arn:aws:iam::444455556666:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_Admin_0123456789abcdef",
-   "text": "계정 전체 관리자 권한"
+   "text": {
+    "ko": "계정 전체 관리자 권한",
+    "en": "Full admin access to the account"
+   }
   },
   {
    "id": "power-raise|arn:aws:iam::111122223333:role/customer-onboarding|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-raise",
    "principal": "arn:aws:iam::111122223333:role/customer-onboarding",
-   "text": "자신을 관리자로 바꿀 수 있음",
-   "evidence": "iam:CreateRole: 새로 만들어 관리자 정책을 붙임"
+   "text": {
+    "ko": "자신을 관리자로 바꿀 수 있음",
+    "en": "Can make itself admin"
+   },
+   "evidence": {
+    "ko": "iam:CreateRole: 새로 만들어 관리자 정책을 붙임",
+    "en": "iam:CreateRole: creates a new one and attaches an admin policy"
+   }
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/order-events-lambda|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-secrets",
    "principal": "arn:aws:iam::111122223333:role/order-events-lambda",
-   "text": "시크릿·SSM 파라미터 전체 읽기",
-   "evidence": "연결된 컴퓨트: order-events"
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: order-events",
+    "en": "Attached compute: order-events"
+   }
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/partner-support|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-secrets",
    "principal": "arn:aws:iam::111122223333:role/partner-support",
-   "text": "시크릿·SSM 파라미터 전체 읽기"
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   }
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/web-server|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-secrets",
    "principal": "arn:aws:iam::111122223333:role/web-server",
-   "text": "시크릿·SSM 파라미터 전체 읽기",
-   "evidence": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
+    "en": "Attached compute: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
+   }
   },
   {
    "id": "power-secrets|arn:aws:iam::444455556666:role/ci-runner|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-secrets",
    "principal": "arn:aws:iam::444455556666:role/ci-runner",
-   "text": "시크릿·SSM 파라미터 전체 읽기",
-   "evidence": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)"
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)",
+    "en": "Attached compute: ci-1 (i-0a1b2c3d4e5f60004)"
+   }
   },
   {
    "id": "power-secrets|arn:aws:iam::444455556666:role/old-jenkins|",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "power-secrets",
    "principal": "arn:aws:iam::444455556666:role/old-jenkins",
-   "text": "시크릿·SSM 파라미터 전체 읽기"
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   }
   },
   {
    "id": "trust-eks|arn:aws:iam::111122223333:role/log-shipper|arn:aws:iam::111122223333:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE",
-   "severity": "중간",
+   "severity": "medium",
    "rule": "trust-eks",
    "principal": "arn:aws:iam::111122223333:role/log-shipper",
-   "text": "클러스터의 모든 파드가 assume 가능",
-   "evidence": "oidc.eks.ap-northeast-2.amazonaws.com, sub: system:serviceaccount:*"
+   "text": {
+    "ko": "클러스터의 모든 파드가 assume 가능",
+    "en": "Any pod in the cluster can assume"
+   },
+   "evidence": {
+    "ko": "oidc.eks.ap-northeast-2.amazonaws.com, sub: system:serviceaccount:*",
+    "en": "oidc.eks.ap-northeast-2.amazonaws.com, sub: system:serviceaccount:*"
+   }
   },
   {
    "id": "trust-external-cond|arn:aws:iam::111122223333:role/monitoring-integration|arn:aws:iam::888877776666:root",
-   "severity": "낮음",
+   "severity": "low",
    "rule": "trust-external-cond",
    "principal": "arn:aws:iam::111122223333:role/monitoring-integration",
-   "text": "조건부 외부 계정 assume",
-   "evidence": "arn:aws:iam::888877776666:root"
+   "text": {
+    "ko": "조건부 외부 계정 assume",
+    "en": "External account can assume with conditions"
+   },
+   "evidence": {
+    "ko": "arn:aws:iam::888877776666:root",
+    "en": "arn:aws:iam::888877776666:root"
+   }
   },
   {
    "id": "unused|arn:aws:iam::111122223333:role/data-migration-lambda|",
-   "severity": "낮음",
+   "severity": "low",
    "rule": "unused",
    "principal": "arn:aws:iam::111122223333:role/data-migration-lambda",
-   "text": "90일 이상 미사용",
-   "evidence": "마지막 사용 2026-06-04"
+   "text": {
+    "ko": "90일 이상 미사용",
+    "en": "Unused for 90 days or more"
+   },
+   "evidence": {
+    "ko": "마지막 사용 2026-06-04",
+    "en": "Last used 2026-06-04"
+   }
   },
   {
    "id": "unused|arn:aws:iam::111122223333:role/legacy-report|",
-   "severity": "낮음",
+   "severity": "low",
    "rule": "unused",
    "principal": "arn:aws:iam::111122223333:role/legacy-report",
-   "text": "90일 이상 미사용",
-   "evidence": "마지막 사용 2025-09-07"
+   "text": {
+    "ko": "90일 이상 미사용",
+    "en": "Unused for 90 days or more"
+   },
+   "evidence": {
+    "ko": "마지막 사용 2025-09-07",
+    "en": "Last used 2025-09-07"
+   }
   },
   {
    "id": "unused|arn:aws:iam::111122223333:role/old-backup|",
-   "severity": "낮음",
+   "severity": "low",
    "rule": "unused",
    "principal": "arn:aws:iam::111122223333:role/old-backup",
-   "text": "90일 이상 미사용",
-   "evidence": "사용 기록 없음"
+   "text": {
+    "ko": "90일 이상 미사용",
+    "en": "Unused for 90 days or more"
+   },
+   "evidence": {
+    "ko": "사용 기록 없음",
+    "en": "No recorded use"
+   }
   },
   {
    "id": "unused|arn:aws:iam::444455556666:role/old-jenkins|",
-   "severity": "낮음",
+   "severity": "low",
    "rule": "unused",
    "principal": "arn:aws:iam::444455556666:role/old-jenkins",
-   "text": "90일 이상 미사용",
-   "evidence": "마지막 사용 2025-12-06"
+   "text": {
+    "ko": "90일 이상 미사용",
+    "en": "Unused for 90 days or more"
+   },
+   "evidence": {
+    "ko": "마지막 사용 2025-12-06",
+    "en": "Last used 2025-12-06"
+   }
   }
  ]
 }

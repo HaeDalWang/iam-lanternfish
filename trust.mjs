@@ -1,6 +1,8 @@
 // OIDC 신뢰 정책이 남에게 열려 있는지 판정한다.
 // 제공자마다 필요한 조건은 AWS 표를 따른다:
 // https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html
+import { asIs, say } from './text.mjs'
+
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
 const hasWildcard = (v) => /[*?]/.test(v)
 
@@ -73,7 +75,8 @@ export function openTrust({ kind, who, condition }) {
   })
   if (seen.some((s) => s.isLimited)) return
   const wide = seen.flatMap((s) => s.groups.flat().map((v) => `${s.claim}: ${v.value}`))
-  const evidence = `${host.split('/id/')[0]}, ${wide.length ? wide.join(', ') : `${claims[0][0]} 조건 없음`}`
+  const provider = host.split('/id/')[0]
+  const evidence = wide.length ? asIs(`${provider}, ${wide.join(', ')}`) : say('evidence.no-claim', { provider, claim: claims[0][0] })
   return { rule: isEks ? 'trust-eks' : host === GITHUB ? 'trust-github' : 'trust-oidc', evidence }
 }
 

@@ -188,6 +188,8 @@ function lab() {
         only('region-iam', allow('iam:*', '*', { StringEquals: { 'aws:RequestedRegion': 'us-east-1' } })),
         { ...only('drops-boundary', allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], own('role', 'drops-boundary'))), boundary: 's3-boundary' },
         // 신뢰 정책
+        { name: 'anyone', trusts: [trust('*')], last: 1 },
+        { name: 'anyone-with-key', trusts: [trust('*', { StringEquals: { 'sts:ExternalId': 'demo-external-id' } })], last: 1 },
         { name: 'eks-any-pod', trusts: [irsa(LAB)], last: 1 },
         { name: 'eks-any-pod-admin', trusts: [irsa(LAB, 'system:serviceaccount:*:deployer', 'StringLike')], use: ['AdministratorAccess'], last: 1 },
         { name: 'eks-one-team', trusts: [irsa(LAB, ['system:serviceaccount:team-a:*', 'system:serviceaccount:team-b:api'], 'StringLike')], last: 1 },

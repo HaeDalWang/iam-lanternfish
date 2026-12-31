@@ -11,7 +11,8 @@
   "files": [
     "iam-lanternfish.mjs",
     "trust.mjs",
-    "rules.json",
+    "text.json",
+    "text.mjs",
     "view.html"
   ],
   "engines": {
