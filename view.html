@@ -19,7 +19,7 @@ main,#side{overflow:auto}#side{border-left:1px solid var(--line);background:var(
 .c{display:inline-block;border-radius:5px;padding:1px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;background:var(--soft);color:var(--dim)}.c.s0{background:var(--redf);color:var(--red)}.c.s1{background:var(--ambf);color:var(--amb)}
 .fold{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--dim);padding:4px 0}.fold::before{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 3px}.fold[aria-expanded=true]::before{transform:rotate(45deg) translate(-1px,-1px)}
 .link{display:block;width:100%;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.link:hover{color:var(--blu)}.link .dim{font-size:13px}
-details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}summary{cursor:pointer}ul,ol{margin:4px 0;padding-left:20px}li{overflow-wrap:anywhere}.row{padding:7px 0 7px 15px;border-bottom:1px solid var(--line)}.why{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.why b{font-weight:600}
+details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}summary{cursor:pointer}ul,ol{margin:4px 0;padding-left:20px}li{overflow-wrap:anywhere}.cmd{margin:10px 0}.cmdh{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}pre{margin:6px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.warn{padding:6px 10px;border-radius:7px;background:var(--ambf);color:var(--amb);font-weight:600;font-size:13px}.row{padding:7px 0 7px 15px;border-bottom:1px solid var(--line)}.why{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.why b{font-weight:600}
 /* 지도 */
 #cols{position:relative;display:grid;grid-template-columns:minmax(170px,240px) minmax(260px,360px) minmax(190px,250px);justify-content:space-between;gap:0 64px;padding:16px 24px 32px;min-width:820px}
 #cols svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}path{fill:none;stroke:var(--edge);stroke-width:1.2}path.off{opacity:.35}path.on{stroke:var(--blu);stroke-width:2.2}path.up{stroke:var(--red);stroke-width:3}
@@ -290,6 +290,20 @@ function steps(side,p){
 function blastRows(side,p){
   if(p.blast)section(side,t('blast'),blastFrom(p).map(b=>{const head=[howChip(b,say('blast.how.'+b.how)),' ',say('blast.'+b.group)];const all=[...b.items.map(blastItem),b.later&&t('blast.later.'+b.later)].filter(Boolean);return all.length?el('details','',null,el('summary','',null,head),el('ul','',null,all.map(x=>el('li','',x)))):el('div','row',null,head)}))
 }
+/** 명령 한 덩어리와 복사 단추. file://에서 클립보드가 막히면 글자를 선택해 둔다. */
+function code(title,text){
+  const pre=el('pre','',text),b=el('button','c',t('copy'))
+  b.onclick=async()=>{try{await navigator.clipboard.writeText(text);b.textContent=t('copied')}catch{getSelection().selectAllChildren(pre);b.textContent=t('copy-selected')}}
+  return el('div','cmd',null,el('div','cmdh',null,el('b','',title),b),pre)
+}
+function commandRows(side,p){
+  const c=D.commands?.[p.arn];if(!c)return
+  if(c.why)return section(side,t('commands'),[el('p','dim',t('commands.'+c.why))])
+  const [stop,remove]=c.list
+  section(side,t('commands'),[el('p','dim',t('commands.note')),c.inUse&&el('p','warn',t('commands.in-use',{names:L(c.inUse)})),c.isUseUnknown&&el('p','warn',t('commands.use-unknown')),c.isSelf&&el('p','warn',t('commands.self')),
+    stop.command?code(t('commands.stop'),stop.command):el('p','',t('commands.stopped')),code(t('commands.undo'),stop.undo),
+    el('details','',null,el('summary','',t('commands.delete')),el('p','dim',t('commands.delete-note')),p.type==='user'&&el('p','dim',t('commands.user-note')),code(t('commands.delete-run'),remove.command))].filter(Boolean))
+}
 function perms(side,p){
   side.append(el('h3','',t('can')))
   if(p.powers.includes('admin'))return side.append(el('p','',t('can-all')))
@@ -307,6 +321,7 @@ function detail(side,p){
   side.append(el('span',`c s${i}`,p.serviceLinked?t('skipped'):rankName(i)),el('h2','',p.name),el('p','dim',[kind(p),acct(p.account),lastUsedText(p)].filter(Boolean).join(', ')))
   steps(side,p);blastRows(side,p)
   section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`))))
+  commandRows(side,p)
   section(side,t('used-by'),servers(p.arn).map(c=>link(c.id,computeName(c),`${c.type}, ${c.region}`)))
   if(p.type==='role'){
     side.append(el('h3','',t('recent')),el('p','',r?t('recent-n',r):t('recent-none')))

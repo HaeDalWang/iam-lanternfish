@@ -101,6 +101,20 @@ The conditions each provider needs follow the [AWS table](https://docs.aws.amazo
 
 Each risk item gets a unique ID (criterion + user/role + evidence) to compare with the previous run and show new and resolved risks. Accounts that could not be read this time are excluded from the comparison. Unread items must not appear as "resolved". IDs hold no translated text, so runs in different languages compare cleanly. Results from when only Korean existed are converted before comparing.
 
+## 6. Commands to respond
+
+For each user or role with a risk, the tool writes commands to paste into bash or zsh. It does not run them. `findings.json` holds the same commands under `commands`, by ARN, with `reversible` telling whether they can be undone.
+
+- **Stop**: Attaches the AWS managed policy `AWSDenyAll`, which blocks every action. The command to undo it is right below.
+- **Delete**: Saves the current settings to a file → detaches policies → removes it from instance profiles and groups → deletes it. It goes on only after checking that the saved file contains the role. If the last delete fails, it attaches `AWSDenyAll` to keep it stopped.
+- Every command first checks the account number of the profile, and nothing runs after a step that fails.
+- If it is attached to compute or was used in the last 7 days, it is marked "In use now". If there is no such sign but some compute or CloudTrail events could not be read, it says the check is incomplete. It always says so for users, because their last use is not read. If it is the role behind the profile that ran the check, the tool warns that you cannot undo it with that profile.
+- No commands are made for service-linked roles or for roles created by IAM Identity Center (`/aws-reserved/`).
+- No commands are made if a name does not follow IAM rules (letters, digits, and `_+=,.@-`).
+- Deleting a user fails at the last command if access keys, MFA devices, SSH keys, certificates, or service-specific credentials (Git, Bedrock API keys) remain. These are not read, so they are not in the commands.
+
+![Commands to respond for the web-server role](img/commands-en.png)
+
 ## Safeguards against errors
 
 - **Unreadable policies are raised to `Check immediately`**: They are not treated as having no permissions. This was added after a role deleted mid-read once came back as "no risk".
@@ -146,6 +160,7 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | --- | --- |
 | `iam-lanternfish.mjs` | Reading, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
 | `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
+| `commands.mjs` | Writes the commands to respond, as text |
 | `exposure.mjs` | Judges what leaks if a principal is taken over |
 | `store.mjs` | Stores the IAM data for `iam-lens` to read |
 | `trust.mjs` | Judges OIDC trust policies |

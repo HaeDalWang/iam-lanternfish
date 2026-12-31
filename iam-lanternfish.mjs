@@ -8,6 +8,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { CONFIG, DATA, SECRETS, blast, files, reads, readsText, takes } from './exposure.mjs'
+import { commandsFor } from './commands.mjs'
 import { ANY_NAME, ESCALATE, conditionOf, coversAll, details, fields, list, overlap, permissions } from './permissions.mjs'
 import { openStore, saveAccount } from './store.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
@@ -65,6 +66,7 @@ if (!profiles.length || !regions.length) stop(seeHelp(say('cli.empty-list')))
 const notRead = []
 const compute = []
 const accounts = []
+const callers = new Map() // 계정 → 이 도구가 쓴 프로필과 그 프로필의 사용자·Role 이름
 const assumed = {} // 역할 ARN → 최근 7일 { service, other, who }
 const CAP = 2000
 const lost = {} // 계정 → 읽지 못한 것(EC2, Lambda, ECS, assume). 여기서 이어지는 길은 '불가'가 아니라 '모름'이다
@@ -116,7 +118,7 @@ async function podIdentities(profile, region) {
 }
 
 async function readAccount(profile) {
-  const id = (await aws(profile, regions[0], 'sts', 'get-caller-identity')).Account
+  const { Account: id, Arn: me = '' } = await aws(profile, regions[0], 'sts', 'get-caller-identity')
   const miss = (what, reason, ...parts) => { notRead.push({ account: id, what: typeof what === 'string' ? asIs(what) : what, reason }); for (const part of parts) (lost[id] ??= new Set()).add(part) }
   const alias = await aws(profile, regions[0], 'iam', 'list-account-aliases').then((r) => r.AccountAliases[0], () => undefined)
   // AWS 관리형 정책까지 한 번에 받으면 옛 버전이 모두 딸려 와 50MB가 넘는다. 현재 버전만 따로 받는다.
@@ -124,6 +126,9 @@ async function readAccount(profile) {
     aws(profile, regions[0], 'iam', 'get-account-authorization-details', '--filter', 'User', 'Role', 'Group', 'LocalManagedPolicy'),
     aws(profile, regions[0], 'iam', 'list-policies', '--scope', 'AWS', '--query', 'Policies[].{Arn:Arn,PolicyName:PolicyName,DefaultVersionId:DefaultVersionId}'),
   ])
+  // 읽기에 성공한 프로필만 적는다. 사용자 ARN에는 경로가 낄 수 있고, assume한 Role의 ARN은 끝이 세션 이름이다.
+  const isRole = me.includes(':assumed-role/')
+  callers.set(id, { profile, name: me.split('/').at(isRole ? 1 : -1), isRole })
   const used = new Set([...g.UserDetailList, ...g.GroupDetailList, ...g.RoleDetailList].flatMap((x) =>
     [...x.AttachedManagedPolicies.map((p) => p.PolicyArn), x.PermissionsBoundary?.PermissionsBoundaryArn]))
   const queue = managed.filter((p) => used.has(p.Arn))
@@ -157,14 +162,14 @@ async function readAccount(profile) {
             c.other++
             c.who[who] = (c.who[who] ?? 0) + 1
           }
-          if (list(r).length >= CAP) miss(say('miss.events', { event, region }), say('miss.events-cap', { n: CAP }))
-        }, (e) => miss(say('miss.events', { event, region }), why(e)))
+          if (list(r).length >= CAP) miss(say('miss.events', { event, region }), say('miss.events-cap', { n: CAP }), 'events')
+        }, (e) => miss(say('miss.events', { event, region }), why(e), 'events'))
     // 이 서비스를 신뢰하는 Role이 없으면 이어질 것도 없으므로 묻지 않는다
     if (g.RoleDetailList.some((x) => list(x.AssumeRolePolicyDocument.Statement).some((st) => list(st.Principal?.Service).includes('pods.eks.amazonaws.com'))))
       await podIdentities(profile, region).then((all) => all.forEach((a) => {
         add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, a.role)
         if (a.target) add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, a.target, 'target')
-      }), (e) => miss(`EKS Pod Identity ${region}`, why(e)))
+      }), (e) => miss(`EKS Pod Identity ${region}`, why(e), 'EKS'))
     const recording = await aws(profile, region, 'configservice', 'describe-configuration-recorder-status')
       .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(say('miss.lambda-ecs', { region }), why(e), 'Lambda', 'ECS') })
     if (recording === undefined) return
@@ -518,12 +523,30 @@ const changes = prev && {
   added: findings.filter((f) => same(f) && !prev.findings.some((o) => o.id === f.id)).map((f) => f.id),
   resolved: prev.findings.filter((o) => same(o) && !findings.some((f) => f.id === o.id)),
 }
+// ---------- 조치 명령: 글자로만 만들고 실행하지 않는다 ----------
+const commands = {}
+for (const p of principals) {
+  const caller = callers.get(p.account)
+  const made = commandsFor(raw.get(p.arn).x, { account: p.account, profile: caller.profile })
+  // 멈춘 뒤에는 위험으로 나오지 않으므로, 되돌리는 명령은 따로 남긴다
+  if (made.list?.[0].kind !== 'stopped' && !findings.some((f) => f.principal === p.arn)) continue
+  if (made.why) { commands[p.arn] = made; continue }
+  const used = compute.filter((c) => c.role === p.arn).map(computeName)
+  if (p.recent) used.push(say('command.recent', { n: p.recent.service + p.recent.other }))
+  else if (!used.length && Date.now() - new Date(p.lastUsed ?? 0) < 7 * day) used.push(say('command.last-used', { date: p.lastUsed.slice(0, 10) }))
+  // 쓰는 흔적이 없어도 읽지 못한 것이 있으면 안 쓴다고 볼 수 없다. 사용자는 마지막 사용을 읽지 않는다.
+  const isUseUnknown = !used.length && (p.type === 'user' || ['EC2', 'Lambda', 'ECS', 'EKS', 'events'].some((part) => lost[p.account]?.has(part)))
+  // 지금 이 도구를 돌리는 사용자·Role을 멈추면 스스로 되돌리지 못한다
+  const isSelf = caller.name === p.name && caller.isRole === (p.type === 'role')
+  commands[p.arn] = { ...made, inUse: used.length ? joined(used, ', ') : undefined, isUseUnknown: isUseUnknown || undefined, isSelf: isSelf || undefined }
+}
+
 const limits = ['scp', 'resource-policy', 'unconditional', 'paths', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
 const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
-write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length }, findings }, null, 1))
-const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, compute, principals, hops }
+write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length }, findings, commands }, null, 1))
+const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, compute, principals, hops, commands }
 write('map.json', JSON.stringify(map))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
 console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])

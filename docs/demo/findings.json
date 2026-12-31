@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T07:02:12.278Z",
+ "generatedAt": "2026-12-31T07:12:50.768Z",
  "lang": "ko",
  "accounts": [
   {
@@ -58,7 +58,7 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T070205",
+  "since": "2026-12-31T071244",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -615,5 +615,383 @@
     "en": "Last used 2025-12-06"
    }
   }
- ]
+ ],
+ "commands": {
+  "arn:aws:iam::111122223333:user/minji.ops": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-minji.ops-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter User --query \"UserDetailList[?UserName=='minji.ops']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"UserName\"' \"$f\" && \\\naws iam remove-user-from-group --user-name 'minji.ops' --group-name 'admins' --profile 'acme-prod' && \\\n{ aws iam delete-login-profile --user-name 'minji.ops' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam detach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-user --user-name 'minji.ops' --profile 'acme-prod' || { aws iam attach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "isUseUnknown": true
+  },
+  "arn:aws:iam::111122223333:role/cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AdministratorAccess' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ]
+  },
+  "arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --policy-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "최근 7일간 9회 assume됨",
+    "en": "assumed 9 times in the last 7 days"
+   }
+  },
+  "arn:aws:iam::111122223333:role/partner-support": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'partner-support' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'partner-support' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-partner-support-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='partner-support']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'partner-support' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'partner-support' --policy-arn 'arn:aws:iam::aws:policy/PowerUserAccess' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'partner-support' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'partner-support' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'partner-support' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "최근 7일간 6회 assume됨",
+    "en": "assumed 6 times in the last 7 days"
+   }
+  },
+  "arn:aws:iam::111122223333:role/web-server": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-web-server-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='web-server']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'web-server' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore' --profile 'acme-prod' && \\\naws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy' --profile 'acme-prod' && \\\naws iam delete-role-policy --role-name 'web-server' --policy-name 'web-server-policy' --profile 'acme-prod' && \\\naws iam remove-role-from-instance-profile --role-name 'web-server' --instance-profile-name 'web-server' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'web-server' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
+    "en": "web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
+   }
+  },
+  "arn:aws:iam::111122223333:role/batch-runner": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'batch-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'batch-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-batch-runner-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='batch-runner']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'batch-runner' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'batch-runner' --policy-name 'batch-runner-policy' --profile 'acme-prod' && \\\naws iam remove-role-from-instance-profile --role-name 'batch-runner' --instance-profile-name 'batch-runner' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'batch-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'batch-runner' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'batch-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "batch-1 (i-0a1b2c3d4e5f60003)",
+    "en": "batch-1 (i-0a1b2c3d4e5f60003)"
+   }
+  },
+  "arn:aws:iam::111122223333:role/data-migration-lambda": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'data-migration-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'data-migration-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-data-migration-lambda-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='data-migration-lambda']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'data-migration-lambda' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'data-migration-lambda' --policy-arn 'arn:aws:iam::aws:policy/AdministratorAccess' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'data-migration-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'data-migration-lambda' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'data-migration-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "migrate-orders-2025",
+    "en": "migrate-orders-2025"
+   }
+  },
+  "arn:aws:iam::111122223333:role/order-events-lambda": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'order-events-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'order-events-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-order-events-lambda-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='order-events-lambda']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'order-events-lambda' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'order-events-lambda' --policy-arn 'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole' --profile 'acme-prod' && \\\naws iam delete-role-policy --role-name 'order-events-lambda' --policy-name 'order-events-lambda-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'order-events-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'order-events-lambda' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'order-events-lambda' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "order-events, 최근 7일간 40회 assume됨",
+    "en": "order-events, assumed 40 times in the last 7 days"
+   }
+  },
+  "arn:aws:iam::111122223333:role/github-deploy": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'github-deploy' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'github-deploy' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-github-deploy-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='github-deploy']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'github-deploy' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'github-deploy' --policy-name 'github-deploy-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'github-deploy' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'github-deploy' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'github-deploy' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "최근 7일간 14회 assume됨",
+    "en": "assumed 14 times in the last 7 days"
+   }
+  },
+  "arn:aws:iam::111122223333:role/terraform-cloud": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'terraform-cloud' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'terraform-cloud' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-terraform-cloud-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='terraform-cloud']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'terraform-cloud' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'terraform-cloud' --policy-arn 'arn:aws:iam::aws:policy/AdministratorAccess' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'terraform-cloud' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'terraform-cloud' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'terraform-cloud' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "마지막 사용 2026-12-29",
+    "en": "last used 2026-12-29"
+   }
+  },
+  "arn:aws:iam::111122223333:role/monitoring-integration": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'monitoring-integration' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'monitoring-integration' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-monitoring-integration-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='monitoring-integration']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'monitoring-integration' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'monitoring-integration' --policy-name 'monitoring-integration-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'monitoring-integration' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'monitoring-integration' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'monitoring-integration' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "마지막 사용 2026-12-31",
+    "en": "last used 2026-12-31"
+   }
+  },
+  "arn:aws:iam::111122223333:role/customer-onboarding": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'customer-onboarding' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'customer-onboarding' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-customer-onboarding-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='customer-onboarding']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'customer-onboarding' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'customer-onboarding' --policy-name 'customer-onboarding-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'customer-onboarding' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'customer-onboarding' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'customer-onboarding' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "마지막 사용 2026-12-30",
+    "en": "last used 2026-12-30"
+   }
+  },
+  "arn:aws:iam::111122223333:role/break-glass": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'break-glass' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'break-glass' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-break-glass-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='break-glass']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'break-glass' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'break-glass' --policy-name 'break-glass-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'break-glass' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'break-glass' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'break-glass' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ]
+  },
+  "arn:aws:iam::111122223333:role/log-shipper": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'log-shipper' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'log-shipper' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-log-shipper-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='log-shipper']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'log-shipper' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'log-shipper' --policy-name 'log-shipper-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'log-shipper' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'log-shipper' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'log-shipper' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "모든 파드",
+    "en": "All pods"
+   }
+  },
+  "arn:aws:iam::111122223333:role/legacy-report": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'legacy-report' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'legacy-report' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-legacy-report-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='legacy-report']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'legacy-report' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'legacy-report' --policy-name 'legacy-report-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'legacy-report' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'legacy-report' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'legacy-report' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ]
+  },
+  "arn:aws:iam::111122223333:role/old-backup": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'old-backup' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'old-backup' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-old-backup-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='old-backup']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'old-backup' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'old-backup' --policy-name 'old-backup-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'old-backup' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'old-backup' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'old-backup' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ]
+  },
+  "arn:aws:iam::111122223333:role/support-readonly": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'support-readonly' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'support-readonly' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-support-readonly-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='support-readonly']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'support-readonly' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'support-readonly' --policy-arn 'arn:aws:iam::aws:policy/ReadOnlyAccess' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'support-readonly' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'support-readonly' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'support-readonly' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "마지막 사용 2026-12-27",
+    "en": "last used 2026-12-27"
+   }
+  },
+  "arn:aws:iam::111122223333:role/cost-viewer": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'cost-viewer' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'cost-viewer' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-cost-viewer-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='cost-viewer']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'cost-viewer' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'cost-viewer' --policy-arn 'arn:aws:iam::aws:policy/job-function/ViewOnlyAccess' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'cost-viewer' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'cost-viewer' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'cost-viewer' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "마지막 사용 2026-12-29",
+    "en": "last used 2026-12-29"
+   }
+  },
+  "arn:aws:iam::111122223333:role/audit-no-files": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'audit-no-files' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'audit-no-files' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-audit-no-files-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='audit-no-files']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'audit-no-files' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'audit-no-files' --policy-arn 'arn:aws:iam::aws:policy/ReadOnlyAccess' --profile 'acme-prod' && \\\naws iam delete-role-policy --role-name 'audit-no-files' --policy-name 'audit-no-files-policy' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'audit-no-files' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'audit-no-files' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'audit-no-files' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ]
+  },
+  "arn:aws:iam::444455556666:role/ci-runner": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-shared')\" = '444455556666' ] && \\\naws iam attach-role-policy --role-name 'ci-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-shared')\" = '444455556666' ] && \\\naws iam detach-role-policy --role-name 'ci-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-shared')\" = '444455556666' ] && \\\nf=\"iam-backup-444455556666-ci-runner-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='ci-runner']|[0]\" --output json --profile 'acme-shared' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'ci-runner' --profile 'acme-shared' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'ci-runner' --policy-arn 'arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore' --profile 'acme-shared' && \\\naws iam delete-role-policy --role-name 'ci-runner' --policy-name 'ci-runner-policy' --profile 'acme-shared' && \\\naws iam remove-role-from-instance-profile --role-name 'ci-runner' --instance-profile-name 'ci-runner' --profile 'acme-shared' && \\\n{ aws iam detach-role-policy --role-name 'ci-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'ci-runner' --profile 'acme-shared' || { aws iam attach-role-policy --role-name 'ci-runner' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "inUse": {
+    "ko": "ci-1 (i-0a1b2c3d4e5f60004)",
+    "en": "ci-1 (i-0a1b2c3d4e5f60004)"
+   }
+  },
+  "arn:aws:iam::444455556666:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_Admin_0123456789abcdef": {
+   "why": "reserved"
+  },
+  "arn:aws:iam::444455556666:role/old-jenkins": {
+   "list": [
+    {
+     "kind": "stop",
+     "reversible": true,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-shared')\" = '444455556666' ] && \\\naws iam attach-role-policy --role-name 'old-jenkins' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-shared')\" = '444455556666' ] && \\\naws iam detach-role-policy --role-name 'old-jenkins' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
+     "kind": "delete",
+     "reversible": false,
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-shared')\" = '444455556666' ] && \\\nf=\"iam-backup-444455556666-old-jenkins-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='old-jenkins']|[0]\" --output json --profile 'acme-shared' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'old-jenkins' --profile 'acme-shared' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam delete-role-policy --role-name 'old-jenkins' --policy-name 'old-jenkins-policy' --profile 'acme-shared' && \\\naws iam remove-role-from-instance-profile --role-name 'old-jenkins' --instance-profile-name 'old-jenkins' --profile 'acme-shared' && \\\n{ aws iam detach-role-policy --role-name 'old-jenkins' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'old-jenkins' --profile 'acme-shared' || { aws iam attach-role-policy --role-name 'old-jenkins' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-shared'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    }
+   ],
+   "isUseUnknown": true
+  }
+ }
 }
