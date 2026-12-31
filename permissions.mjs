@@ -97,6 +97,7 @@ export async function permissions(client, arn) {
   const scoped = new Map() // 작업 → 그 작업이 든 묶음
   const anywhere = new Set() // 대상 제한 없이, 조건도 없이 허용된 작업
   const maybe = new Map() // 대상 제한은 없지만 조건이 붙은 작업 → 조건
+  const partly = new Map() // 일부 대상에만 되는 작업 → 조건이 맞을 때만인가
   const denies = list(policy.Statement).filter((s) => s.Effect === 'Deny')
   // 대부분의 Role에는 Deny가 없거나 몇 개뿐이다. 작업마다 모두 훑지 않게 작업별로 모아 둔다.
   const deniesOf = Object.groupBy(denies.flatMap((s) => list(s.Action).map((a) => [a, s])), ([a]) => a)
@@ -116,6 +117,9 @@ export async function permissions(client, arn) {
       // 버킷 쪽 ARN을 모두 막아도 S3 액세스 포인트로는 될 수 있다. 액세스 포인트가 있는지는 읽지 않으므로 조건부로 본다.
       if (open.length && open.every((t) => t.includes(':accesspoint'))) maybe.set(action, condition ?? UNSURE)
       else if (open.length) conditional ? maybe.set(action, condition) : anywhere.add(action)
+      // 적힌 대상마다, 그 안의 아무 이름 하나가 Deny에 걸리지 않으면 되는 것이다
+      const isDenied = (one) => list(deniesOf[action]).some(([, s]) => !conditionOf(s) && (s.NotResource ? !list(s.NotResource).some((x) => arnOverlap(x, one)) : list(s.Resource).some((x) => arnOverlap(x, one))))
+      if (!st.NotResource && on.some((r) => !/^\*+$/.test(r) && !isDenied(r.replaceAll('*', ANY_NAME)))) partly.set(action, conditional && (partly.get(action) ?? true))
       const service = action.split(':')[0]
       const level = d?.level ?? 'Unknown'
       const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
@@ -162,5 +166,5 @@ export async function permissions(client, arn) {
   const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
   const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
     ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
-  return { can, passTo, allows, scopes, anywhere, maybe, broad, admin, ifCondition, denies }
+  return { can, passTo, allows, scopes, anywhere, maybe, partly, broad, admin, ifCondition, denies }
 }

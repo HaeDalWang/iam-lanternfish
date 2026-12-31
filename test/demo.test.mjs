@@ -19,7 +19,7 @@ test('지난 점검과 이번 점검', () => {
 
   // 관리자까지의 경로: 외부 계정에서, 다른 계정에서, 서버에서
   assert.deepEqual(['partner-support', 'ci-runner', 'batch-runner'].map((r) => [has(now, r, 'path-admin')?.severity, has(now, r, 'path-admin')?.evidence.ko]),
-    [['high', '2단계'], ['high', '2단계'], ['high', '1단계']])
+    [['high', '1단계'], ['high', '2단계'], ['high', '1단계']])
   assert.equal(has(now, 'data-migration-lambda', 'power-admin').severity, 'high')
   assert.ok(has(now, 'github-deploy', 'trust-github'))
   assert.equal(has(now, 'terraform-cloud', 'trust-github'), undefined)

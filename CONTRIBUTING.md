@@ -26,7 +26,7 @@ Comments, test names, and demo output are in Korean; `text.json` has every messa
 | Account | Used for |
 | --- | --- |
 | `acme-prod`, `acme-shared` | The public demo. Changing them changes the screenshots. |
-| `acme-lab` | Tests only. One small Role or user per case. |
+| `acme-lab`, `acme-reach` | Tests only. One small Role or user per case. |
 
 To look at a test account on the screen:
 

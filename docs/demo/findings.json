@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T06:47:41.398Z",
+ "generatedAt": "2026-12-31T06:54:45.588Z",
  "lang": "ko",
  "accounts": [
   {
@@ -41,8 +41,8 @@
    "en": "Secrets and PassRole flags count only permissions with no target restriction and no conditions"
   },
   {
-   "ko": "관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐",
-   "en": "Paths to admin follow only assume, IAM changes, and PassRole (7 services): connecting to servers or changing existing Lambda code is not included"
+   "ko": "관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종), 돌고 있는 컴퓨트(SSM, Lambda 코드 바꾸기, ECS Exec)만 따짐: SSH 접속 같은 다른 길은 빠짐",
+   "en": "Paths to admin follow only assume, IAM changes, PassRole (7 services), and running compute (SSM, changing Lambda code, ECS Exec): other ways in, such as SSH, are not included"
   },
   {
    "ko": "EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음",
@@ -58,7 +58,7 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T064735",
+  "since": "2026-12-31T065439",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -129,8 +129,8 @@
     "en": "Can escalate to admin"
    },
    "evidence": {
-    "ko": "2단계",
-    "en": "2 steps"
+    "ko": "1단계",
+    "en": "1 step"
    }
   },
   {

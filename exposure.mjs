@@ -1,4 +1,5 @@
 // 권한이 뚫렸을 때 무엇이 새어 나가는지 판정한다. 정책 이름이 아니라 허용된 작업으로 본다.
+import { list, overlap } from './permissions.mjs'
 import { joined, say } from './text.mjs'
 
 /** 내용을 바로 내려받는 작업. 묶어 둔 것은 다 있어야 한다. */
@@ -42,4 +43,71 @@ export function readsText(p, kinds) {
   const [sure, unsure] = ['yes', 'cond'].map((how) => found.filter((r) => r.how === how))
   const parts = [sure.length && joined(sure.map(name), ', '), unsure.length && say('data.only-if', { names: joined(unsure.map(name), ', ') })].filter(Boolean)
   return { onlyIf: !sure.length, text: kinds === DATA ? say('data.limit', { names: joined(parts, ' · ') }) : joined(parts, ' · ') }
+}
+
+// ---------- 뚫리면 어디까지 되나 ----------
+export const SECRETS = ['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath']
+const SNAPSHOTS = ['ec2:ModifySnapshotAttribute', 'rds:ModifyDBSnapshotAttribute']
+const STAY = ['iam:CreateAccessKey', 'iam:CreateUser', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile', 'iam:UpdateAssumeRolePolicy']
+const HIDE = ['cloudtrail:StopLogging', 'cloudtrail:DeleteTrail', 'cloudtrail:PutEventSelectors', 'guardduty:DeleteDetector', 'config:StopConfigurationRecorder']
+const DESTROY = ['s3:DeleteObject', 's3:DeleteObjectVersion', 'ec2:RunInstances', 'bedrock:InvokeModel']
+/** 돌고 있는 컴퓨트의 Role을 얻는 작업 */
+const TAKES = { EC2: ['ssm:SendCommand', 'ssm:StartSession'], Lambda: ['lambda:UpdateFunctionCode'], ECS: ['ecs:ExecuteCommand'] }
+
+const RANK = { yes: 0, cond: 1, unknown: 2 }
+const one = (p, a) => p.anywhere.has(a) ? { how: 'yes' } : p.partly.get(a) === false ? { how: 'yes', narrow: true }
+  : p.maybe.has(a) ? { how: 'cond' } : p.partly.has(a) ? { how: 'cond', narrow: true } : null
+/** 할 수 있으면 { how, narrow: 일부 대상에만 되는가 }, 못 하면 null. 묶어 둔 작업은 다 되어야 한다. */
+function doable(p, action) {
+  const each = [action].flat().map((a) => one(p, a))
+  return each.every(Boolean) ? { how: each.some((x) => x.how === 'cond') ? 'cond' : 'yes', ...(each.some((x) => x.narrow) && { narrow: true }) } : null
+}
+const strongestOf = (found) => found.filter(Boolean).sort((a, b) => RANK[a.how] - RANK[b.how] || !!a.narrow - !!b.narrow)[0]
+/** what: text.json의 이름(data.s3)이거나 AWS 작업 이름 */
+const item = (what, actions, p) => { const found = strongestOf(actions.map((a) => doable(p, a))); return found && { what, ...found } }
+
+/** 정책 문서만 보고 이 작업이 적혀 있는가. iam-lens는 KMS 키 정책과 다른 계정의 신뢰 정책을 모르면 권한에서 아예 빼 버린다. */
+const naming = (documents, action, effect) => documents.flatMap((d) => list(d?.Statement)).filter((st) => st.Effect === effect
+  && list(st.Action ?? st.NotAction).some((a) => overlap(a.toLowerCase(), action.toLowerCase())) === !!st.Action)
+const blocked = (documents, action) => naming(documents, action, 'Deny').some((st) => !Object.keys(st.Condition ?? {}).length && list(st.Resource).includes('*'))
+
+/**
+ * p가 이 컴퓨트를 이용해 그 Role을 얻을 수 있는가: { action, conditional } | null.
+ * SSM 에이전트와 ECS Exec이 켜져 있는지, 그 작업이 지금 돌고 있는지는 읽지 않으므로 조건부다.
+ */
+export function takes(p, c) {
+  if (c.note) return null // 실행 역할은 컨테이너 안에서 쓸 수 없고, 다른 계정의 Role은 한 번 더 넘어가야 한다
+  if (c.type === 'EC2') {
+    const document = c.arn.replace(/:ec2:([^:]*):.*/, ':ssm:$1:*:document/*')
+    const action = TAKES.EC2.find((a) => p.allows(a, c.arn) && (a !== 'ssm:SendCommand' || p.allows(a, document)))
+    return action ? { action, conditional: true } : null
+  }
+  if (c.type === 'ECS') return p.allows(TAKES.ECS[0]) ? { action: TAKES.ECS[0], conditional: true } : null
+  if (c.type !== 'Lambda') return null
+  const code = p.allows(TAKES.Lambda[0], c.arn)
+  // 바꾼 코드는 함수가 실행되어야 돈다. 직접 실행할 수 없으면 누가 부를 때까지 기다려야 한다.
+  return code ? { action: TAKES.Lambda[0], conditional: code.every(Boolean) || !p.allows('lambda:InvokeFunction', c.arn)?.includes(undefined) } : null
+}
+
+/**
+ * 뚫렸을 때 할 수 있는 일 다섯 묶음: [{ group, how: 'yes' | 'cond' | 'unknown' | 'no', items }].
+ * moves: 다른 권한을 얻는 길(호출하는 쪽이 계산). documents: 붙은 정책 문서. lost: 그 계정에서 읽지 못한 것. isUnread: 정책 내용을 못 읽었는가.
+ */
+export function blast(p, { moves, documents, boundary, own, lost, isUnread }) {
+  const kms = 'kms:ScheduleKeyDeletion'
+  const canKms = naming(documents, kms, 'Allow').length && !blocked(documents, kms) && (!boundary || naming([boundary], kms, 'Allow').length)
+  const away = [...new Set(naming(documents, 'sts:AssumeRole', 'Allow').flatMap((st) => list(st.Resource)).map((r) => r.split(':')[4]).filter((a) => /^\d{12}$/.test(a) && !own.has(a)))]
+  const lostCompute = Object.keys(TAKES).filter((type) => lost.has(type) && TAKES[type].some((a) => doable(p, a)))
+  const groups = {
+    data: [...Object.entries(DATA).map(([kind, actions]) => item(kind === 's3' && files(p) === 'version' ? 'data.s3-version' : `data.${kind}`, actions, p)),
+      item('data.secrets', SECRETS, p), item('data.config', Object.values(CONFIG).flat(), p), item('data.snapshots', SNAPSHOTS, p)],
+    move: moves.some((m) => m.what === 'blast.is-admin') ? moves : [...moves, ...away.map((account) => ({ what: 'blast.away', account, how: 'unknown' })), ...lostCompute.map((type) => ({ what: 'blast.lost', type, how: 'unknown' })), lost.has('assume') && { what: 'blast.lost-callers', how: 'unknown' }],
+    stay: STAY.map((a) => item(a, [a], p)),
+    hide: HIDE.map((a) => item(a, [a], p)),
+    destroy: [...DESTROY.map((a) => item(a, [a], p)), canKms && { what: kms, how: 'cond' }],
+  }
+  return Object.entries(groups).map(([group, found]) => {
+    const items = found.filter(Boolean).sort((a, b) => RANK[a.how] - RANK[b.how])
+    return { group, how: items[0]?.how === 'yes' || items[0]?.how === 'cond' ? items[0].how : isUnread || items.length ? 'unknown' : 'no', items }
+  })
 }

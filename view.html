@@ -19,7 +19,7 @@ main,#side{overflow:auto}#side{border-left:1px solid var(--line);background:var(
 .c{display:inline-block;border-radius:5px;padding:1px 8px;font-size:12.5px;font-weight:600;white-space:nowrap;background:var(--soft);color:var(--dim)}.c.s0{background:var(--redf);color:var(--red)}.c.s1{background:var(--ambf);color:var(--amb)}
 .fold{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--dim);padding:4px 0}.fold::before{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);margin:0 3px}.fold[aria-expanded=true]::before{transform:rotate(45deg) translate(-1px,-1px)}
 .link{display:block;width:100%;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.link:hover{color:var(--blu)}.link .dim{font-size:13px}
-details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}summary{cursor:pointer}ul,ol{margin:4px 0;padding-left:20px}li{overflow-wrap:anywhere}.why{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.why b{font-weight:600}
+details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere}summary{cursor:pointer}ul,ol{margin:4px 0;padding-left:20px}li{overflow-wrap:anywhere}.row{padding:7px 0 7px 15px;border-bottom:1px solid var(--line)}.why{padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.why b{font-weight:600}
 /* 지도 */
 #cols{position:relative;display:grid;grid-template-columns:minmax(170px,240px) minmax(260px,360px) minmax(190px,250px);justify-content:space-between;gap:0 64px;padding:16px 24px 32px;min-width:820px}
 #cols svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}path{fill:none;stroke:var(--edge);stroke-width:1.2}path.off{opacity:.35}path.on{stroke:var(--blu);stroke-width:2.2}path.up{stroke:var(--red);stroke-width:3}
@@ -31,7 +31,7 @@ details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere
 /* 질문 */
 .qa{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);min-height:100%}.qs{border-right:1px solid var(--line);background:var(--pane);padding:16px}.q{display:block;width:100%;padding:14px 16px;border:1px solid transparent;border-radius:10px;margin-bottom:6px}.q b{display:block;font-size:15px;margin-bottom:6px}.q .c{white-space:normal}.q:hover{border-color:var(--edge)}.q[aria-current]{background:var(--bg);border-color:var(--blu)}
 .ans{padding:24px 32px 40px}.lane{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:14px 0;border-bottom:1px solid var(--line)}.hop{display:flex;align-items:center;gap:10px;min-width:0}.node{border:1px solid var(--edge);border-radius:8px;background:var(--bg);padding:8px 14px;font-weight:600;max-width:320px;overflow-wrap:anywhere}button.node:hover{border-color:var(--blu)}.node small{display:block;font-weight:400;font-size:12.5px;color:var(--dim)}.node.s0{border-color:var(--red);background:var(--redf)}.node.s1{background:var(--ambf);border-color:transparent;color:var(--amb)}.node.s1 small{color:inherit}
-.ar{min-width:92px;text-align:center;font-size:12.5px;color:var(--dim)}.ar svg{display:block;margin:2px auto 0;fill:none;stroke:currentColor;stroke-width:1.5}.ar path{stroke:currentColor;stroke-width:1.5}.nodes{display:flex;flex-wrap:wrap;gap:10px}
+.ar{min-width:92px;text-align:center;font-size:12.5px;color:var(--dim)}.ar svg{display:block;margin:2px auto 0;fill:none;stroke:currentColor;stroke-width:1.5}.ar path{stroke:currentColor;stroke-width:1.5}.nodes{display:flex;flex-wrap:wrap;gap:10px}.chips{display:flex;flex-wrap:wrap;gap:6px}
 /* 표 */
 .tb{padding:8px 24px 32px}table{width:100%;min-width:860px;border-collapse:collapse}th{position:sticky;top:0;z-index:1;background:var(--bg);text-align:left;font-size:13px;padding:10px;border-bottom:1px solid var(--edge);white-space:nowrap}td{height:40px;padding:4px 10px;border-bottom:1px solid var(--line)}tbody tr.r{cursor:pointer}tbody tr.r:hover td{background:var(--soft)}tbody tr.on td{background:var(--bluf)}td button.nm{font-weight:600;overflow-wrap:anywhere}td .c{margin:1px 4px 1px 0}
 @media(max-width:900px){body,body.wide{height:auto;grid:auto auto auto/minmax(0,1fr)}#side{border-left:0;border-top:1px solid var(--line)}header{padding:10px 16px}.qa{grid-template-columns:minmax(0,1fr)}.qs{border-right:0;border-bottom:1px solid var(--line)}.ans{padding:20px 16px}}
@@ -55,7 +55,8 @@ const $=(id)=>document.getElementById(id)
 let lang=['ko','en'].find(l=>l===new URLSearchParams(location.hash.slice(1)).get('lang'))??D.lang
 /** 두 언어로 된 값에서 지금 언어만. 언어가 하나뿐이던 때의 결과는 글자 그대로 */
 const L=(v)=>v?.[lang]??v??''
-const t=(key,p={})=>D.text['view.'+key][lang].replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g,(_,k,one,many)=>one===undefined?p[k]:p[k]===1?one:many)
+const say=(key,p={})=>D.text[key][lang].replace(/\{(\w+)(?:\|([^|}]*)\|([^}]*))?\}/g,(_,k,one,many)=>one===undefined?p[k]:p[k]===1?one:many)
+const t=(key,p)=>say('view.'+key,p)
 const el=(tag,cls,text,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;e.append(...kids.flat().filter(Boolean));return e}
 const button=(cls,id,...kids)=>{const b=el('button',cls,null,...kids);b.dataset.id=id;b.onclick=()=>choose(id);return b}
 const byArn=Object.fromEntries(D.principals.map(p=>[p.arn,p]))
@@ -89,9 +90,25 @@ const computeShort=(c)=>computeName(c).replace(/ \(i-\w+\)$/,'')
 const RED=['policy-unread','power-admin','power-escalate','power-raise','power-broad','path-admin']
 const HOT=[...RED,'power-admin-cond','trust-anyone','trust-external','trust-github','trust-oidc','trust-eks']
 const ADMIN=['power-admin','power-raise','power-escalate','power-admin-cond']
-const via=(h)=>h.how==='assume'?'assume':h.how==='iam'?h.action:t('pass-to',{service:svc(h.service)})
+const via=(h)=>h.how==='assume'?'assume':h.how==='iam'?h.action:h.how==='compute'?t('take',{action:h.action,compute:entries.get(h.compute).label()}):t('pass-to',{service:svc(h.service)})
 const chip=(f)=>el('span',`c s${RED.includes(f.rule)?0:SEV[f.severity]}`,tag(f))
 const chips=(arn,rules)=>rules.map(r=>has(arn,r)).filter(Boolean).map(chip)
+
+// 뚫리면 할 수 있는 일 다섯 묶음. 여러 주체를 합치면 가장 센 답이 남는다.
+const HOW=['yes','cond','unknown','no']
+const isAdminWay=(i)=>/admin|path/.test(i.what)
+const howChip=(b,text)=>el('span',`c ${b.how==='yes'?b.group==='move'&&b.items.some(i=>isAdminWay(i)&&i.how==='yes')?'s0':'s1':b.how==='unknown'?'s1':''}`,text)
+const blastItem=(i)=>`${D.text[i.what]?say(i.what,i):i.what}${i.how==='yes'?'':` (${say('blast.how.'+i.how)})`}${i.narrow?`, ${say('blast.narrow')}`:''}`
+/** 자기 권한에 다른 권한을 얻은 뒤의 답까지 합친다. 조건부로만 얻으면 조건부다. 자기 권한만으로는 안 되면 later에 그 답이 남는다. */
+function blastFrom(p){
+  const sure=[p,...reach(p.arn)],best=(hows)=>HOW.find(h=>hows.includes(h)),soft=(h)=>h==='yes'?'cond':h
+  const others=[...sure.slice(1).map(x=>[x,h=>h]),...reach(p.arn,true).filter(x=>!sure.includes(x)).map(x=>[x,soft])].filter(([x])=>x.blast)
+  const admin=p.blast[1].items.filter(isAdminWay).map(i=>i.how)
+  return p.blast.map((b,i)=>{
+    if(i===1)return b
+    const later=best([...admin,...others.map(([x,f])=>f(x.blast[i].how))])
+    return HOW.indexOf(later)<HOW.indexOf(b.how)&&later?{...b,how:later,later}:b})
+}
 
 // ---------- 상태: 주소(#)에 담아 브라우저 뒤로 가기와 같은 길을 쓴다 ----------
 const VIEWS=['map','ask','table']
@@ -203,6 +220,8 @@ function downloaders(ps){
   }
   return g
 }
+/** 외부에서 조건 없이 들어올 수 있는가. EKS는 클러스터 안에서만 열린 것이라 뺀다. */
+const isOpen=(p)=>(of[p.arn]??[]).some(f=>['trust-external','trust-github','trust-oidc'].includes(f.rule)||f.id.startsWith('trust-anyone|')&&f.id.endsWith('|open'))
 const pickOf=(ps,r)=>ps.filter(p=>has(p.arn,r))
 const idp=(ps)=>ps.filter(p=>p.trusts.some(t=>t.kind==='Federated'))
 const ASK={
@@ -212,6 +231,9 @@ const ASK={
   outside:{rules:['trust-anyone','trust-external','trust-github','trust-oidc','trust-external-cond'],
     a:(p)=>{const c=pickOf(p,'trust-external-cond').length;return[t('ask.outside.a',{n:p.filter(x=>['trust-anyone','trust-external','trust-github','trust-oidc'].some(r=>has(x.arn,r))).length}),c&&t('ask.outside.cond',{n:c}),idp(p).length&&t('ask.outside.idp',{n:idp(p).length})].filter(Boolean).join(', ')},
     body:(p)=>[...ASK.outside.rules.flatMap(r=>part(ruleTitle(r),p.flatMap(x=>(of[x.arn]??[]).filter(f=>f.rule===r).map(f=>[f,L(f.evidence)]).map(([f,e])=>el('div','lane',null,el('div',`node ${r==='trust-external-cond'?'':'s1'}`,e.startsWith('arn')?e.split(':')[4]:e,el('small','',e.startsWith('arn')?(e.endsWith(':root')?t('whole'):e.split(':').at(-1)):'')),arrow('assume'),node(x.arn),chips(x.arn,[...ADMIN,'power-broad','path-admin','power-secrets','power-data'])))),pickOf(p,r).length)),...part(t('ask.outside.idps'),idp(p).flatMap(x=>x.trusts.filter(s=>s.kind==='Federated').map(s=>el('div','lane',null,el('div','node',idpName(s.who),el('small','',t(s.condition?'has-cond':'no-cond'))),arrow('assume'),node(x.arn),chips(x.arn,[...ADMIN,'power-broad','path-admin','power-secrets','power-data'])))),idp(p).length)]},
+  reach:{rules:['trust-anyone','trust-external','trust-github','trust-oidc'],
+    a:(p)=>{const i=p.filter(isOpen);return t('ask.reach.a',{n:i.length,admin:i.filter(x=>has(x.arn,'power-admin')||x.path||['power-raise','power-escalate'].some(r=>has(x.arn,r))).length})},
+    body:(p)=>{const row=(x)=>el('div','lane',null,node(x.arn),el('div','chips',null,blastFrom(x).map(b=>howChip(b,`${say('blast.'+b.group)}: ${say('blast.how.'+b.how)}`)))),i=[...part(t('ask.reach.open'),p.filter(isOpen).map(row)),...part(t('ask.reach.cond'),p.filter(x=>!isOpen(x)&&['trust-anyone','trust-external-cond'].some(r=>has(x.arn,r))).map(row))];return i.length?[el('p','dim',t('ask.reach.note')),...i]:[]}},
   secrets:{rules:['power-secrets'],
     a:(p)=>{const s=pickOf(p,'power-secrets'),n=s.filter(x=>servers(x.arn).length).length;return t(n?'ask.secrets.a-on':'ask.secrets.a',{n:s.length,on:n})},
     body:(p)=>{const s=pickOf(p,'power-secrets');return[...part(t('ask.secrets.on'),used(s)),...group(t('ask.secrets.off'),s.filter(x=>!servers(x.arn).length))]}},
@@ -265,6 +287,9 @@ function home(side){
 function steps(side,p){
   if(p.path)side.append(el('h3','',t('path')),el('ol','',null,el('li','',name(p.arn)),p.path.map((h,i)=>el('li','',null,link(h.to,`${via(h)}: ${name(h.to)}`,h.conditional?t('only-if'):i===p.path.length-1?t('gains-here'):'')))))
 }
+function blastRows(side,p){
+  if(p.blast)section(side,t('blast'),blastFrom(p).map(b=>{const head=[howChip(b,say('blast.how.'+b.how)),' ',say('blast.'+b.group)];const all=[...b.items.map(blastItem),b.later&&t('blast.later')].filter(Boolean);return all.length?el('details','',null,el('summary','',null,head),el('ul','',null,all.map(x=>el('li','',x)))):el('div','row',null,head)}))
+}
 function perms(side,p){
   side.append(el('h3','',t('can')))
   if(p.powers.includes('admin'))return side.append(el('p','',t('can-all')))
@@ -280,7 +305,7 @@ function perms(side,p){
 function detail(side,p){
   const i=rank(p.arn),r=p.recent
   side.append(el('span',`c s${i}`,p.serviceLinked?t('skipped'):rankName(i)),el('h2','',p.name),el('p','dim',[kind(p),acct(p.account),lastUsedText(p)].filter(Boolean).join(', ')))
-  steps(side,p)
+  steps(side,p);blastRows(side,p)
   section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`))))
   section(side,t('used-by'),servers(p.arn).map(c=>link(c.id,computeName(c),`${c.type}, ${c.region}`)))
   if(p.type==='role'){
@@ -292,6 +317,7 @@ function detail(side,p){
   fold(t('link.callers'),callers(p.arn))
   fold(t('link.assume'),D.hops.filter(h=>h.how==='assume'&&h.from===p.arn).map(h=>h.to))
   fold(t('link.iam'),D.hops.filter(h=>h.how==='iam'&&h.from===p.arn).map(h=>h.to))
+  fold(t('link.compute'),D.hops.filter(h=>h.how==='compute'&&h.from===p.arn).map(h=>h.to))
   fold(t('link.pass'),D.hops.filter(h=>h.how==='pass'&&h.from===p.arn).map(h=>h.to))
   if(p.trusts.length)side.append(el('details','',null,el('summary','',`${t('trust')} (${p.trusts.length})`),p.trusts.map(s=>el('div','why',s.who,s.condition&&el('div','dim',t('condition',{json:JSON.stringify(s.condition)}))))))
   side.append(el('details','',null,el('summary','',`${t('policies')} (${p.policies.length})`),p.policies.map(x=>el('div','why',x.inline?t('inline',x):x.name))))
@@ -300,7 +326,7 @@ function sideView(side){
   const id=S.pick,c=D.compute.find(c=>c.id===id),r=D.rules[id]
   if(!id||id==='notread')home(side)
   else if(byArn[id])detail(side,byArn[id])
-  else if(c){side.append(el('h2','',computeName(c)),el('p','dim',`${c.type}, ${acct(c.account)}, ${c.region}`));const p=byArn[c.role];if(p){section(side,t('linked-role'),people([p.arn]));steps(side,p);perms(side,p)}else side.append(el('p','',c.role?t('unread-role',c):t('no-role')))}
+  else if(c){side.append(el('h2','',computeName(c)),el('p','dim',`${c.type}, ${acct(c.account)}, ${c.region}`));const p=byArn[c.role];if(p){section(side,t('linked-role'),people([p.arn]));steps(side,p);blastRows(side,p);perms(side,p)}else side.append(el('p','',c.role?t('unread-role',c):t('no-role')))}
   else{const a=people(edges.filter(e=>r?e[1]===id&&list().some(p=>p.arn===e[0]):e[0]===id&&(!account||byArn[e[1]].account===account)).map(e=>e[r?0:1]));side.append(el('h2','',r?L(r.title):entries.get(id).label()),el('p','dim',r?L(r.why):t('group.'+entries.get(id).group)));section(side,`${t(r?'matching':'assumable')} (${a.length})`,a)}
 }
 

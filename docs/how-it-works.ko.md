@@ -12,8 +12,8 @@ flowchart LR
 가상 회사 `acme`의 계정 2개 예시에서 `partner-support` Role이 `즉시 확인`으로 판정되는 과정입니다. 예시 데이터는 모두 지어낸 것이며 계산은 실제 도구가 합니다.
 
 1. 외부 협력사 계정(`777788889999`)이 조건 없이 `partner-support` Role을 assume할 수 있습니다.
-2. `partner-support` Role이 CDK 배포 Role을 assume합니다. (1단계)
-3. CDK 배포 Role이 CloudFormation에 PassRole해 관리자로 이어집니다. (2단계)
+2. `partner-support` Role은 Lambda 함수의 코드를 바꾸고 실행할 수 있습니다.
+3. Lambda 함수 `migrate-orders-2025`가 관리자 Role을 쓰므로, 코드를 바꾸면 관리자 권한을 얻습니다. (1단계)
 4. 관리자로 가는 경로가 있고 외부에서 조건 없이 assume할 수 있으므로 `즉시 확인`으로 판정합니다.
 
 ## 1. 읽기
@@ -40,6 +40,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 - **assume**: 신뢰 정책과 호출하는 쪽 권한이 둘 다 허용할 때만 연결합니다.
 - **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인하며, 서비스 7종(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions)을 대상으로 합니다.
 - **IAM 변경**: 다른 Role의 신뢰 정책을 바꾸거나(`iam:UpdateAssumeRolePolicy`) 다른 사용자의 액세스 키·비밀번호를 만들 수 있으면(`iam:CreateAccessKey`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`) 그 주체로 넘어갈 수 있다고 봅니다. 비밀번호가 이미 있는지는 읽지 않으므로 비밀번호 쪽은 "조건이 맞을 때만"으로 표시합니다.
+- **돌고 있는 컴퓨트**: EC2에 SSM으로 들어가거나(`ssm:SendCommand`, `ssm:StartSession`), Lambda 코드를 바꾸거나(`lambda:UpdateFunctionCode`), ECS 컨테이너에서 명령을 실행하면(`ecs:ExecuteCommand`) 그 컴퓨트의 Role을 얻습니다. 실제로 읽은 컴퓨트만 연결합니다. SSM 에이전트와 ECS Exec이 켜져 있는지는 읽지 않으므로 "조건이 맞을 때만"입니다. Lambda는 바꾼 함수를 직접 실행할 수도 있을 때(`lambda:InvokeFunction`)만 조건 없는 길로 봅니다.
 - **자신을 관리자로 바꾸기**: 자기 자신이나 위 연결로 넘어갈 수 있는 사용자·Role의 정책을 바꿀 수 있으면 관리자가 될 수 있다고 봅니다. 새 사용자·Role을 만들고 정책을 붙일 수 있을 때도 같습니다.
 - **관리자까지의 경로**: 위 연결을 따라 관리자 권한이 있는 Role까지 가장 짧은 길을 찾습니다(BFS). 조건 없는 길을 먼저 찾고, 없으면 조건이 붙은 길을 "조건이 맞을 때만"으로 표시합니다.
 
@@ -68,6 +69,23 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 - 버킷 쪽 ARN(`arn:aws:s3:::*`)만 막으면 S3 액세스 포인트로는 읽을 수 있을지 모릅니다. 액세스 포인트가 있는지는 읽지 않으므로 "조건이 맞을 때만"으로 나옵니다.
 - 표에 없는 작업으로 읽는 길은 찾지 않습니다.
 - 버킷 정책과 KMS 키 정책은 읽지 않습니다. 거기서 막혀 있으면 실제로는 내려받지 못할 수 있습니다.
+
+### 이 권한이 뚫리면
+
+고른 사용자·Role의 권한으로 할 수 있는 일을 다섯 묶음으로 보여 줍니다. 위험도에는 영향을 주지 않습니다.
+
+| 묶음 | 보는 것 |
+| --- | --- |
+| 데이터 유출 | 위 표의 작업, 시크릿·SSM 파라미터 읽기, 스냅샷 외부 공유(`ec2:ModifySnapshotAttribute`, `rds:ModifyDBSnapshotAttribute`) |
+| 다른 권한 얻기 | 관리자까지의 경로, 넘어갈 수 있는 사용자·Role |
+| 계속 남아 있기 | `iam:CreateAccessKey`·`CreateUser`·`CreateLoginProfile`·`UpdateLoginProfile`·`UpdateAssumeRolePolicy` |
+| 흔적 지우기 | `cloudtrail:StopLogging`·`DeleteTrail`·`PutEventSelectors`, `guardduty:DeleteDetector`, `config:StopConfigurationRecorder` |
+| 삭제·비용 | `s3:DeleteObject`·`DeleteObjectVersion`, `kms:ScheduleKeyDeletion`, `ec2:RunInstances`, `bedrock:InvokeModel` |
+
+- 버킷 하나처럼 대상이 좁아도 `가능`이고 "일부 대상만"이라고 적습니다. `조건부`는 정책에 조건이 있거나 읽지 않은 설정에 달린 것입니다.
+- `kms:ScheduleKeyDeletion`은 KMS 키 정책도 허용해야 하는데 키 정책은 읽지 않으므로 `조건부`입니다.
+- 정책 내용, 컴퓨트, 다른 계정을 읽지 못해 답할 수 없으면 `불가`가 아니라 `모름`입니다.
+- `불가`는 표에 있는 작업이 없다는 뜻입니다. 다른 방법까지 없다는 뜻은 아닙니다.
 
 ### OIDC 신뢰 정책
 
