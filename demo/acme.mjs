@@ -2,7 +2,7 @@
 // 작업이 수백 개인 ReadOnlyAccess, ViewOnlyAccess, SecurityAudit는 이 도구의 판정과 관련된 작업만 골라 옮겼다(Sid: Excerpt).
 import { readFileSync, readdirSync } from 'node:fs'
 
-const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', PARTNER = '777788889999', MONITORING = '888877776666'
+const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PARTNER = '777788889999', MONITORING = '888877776666'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
@@ -135,6 +135,7 @@ export function accounts(step) {
       config: {}, trail: {},
     },
     'acme-lab': lab(),
+    'acme-reach': reachLab(),
   }
 }
 
@@ -178,6 +179,7 @@ function lab() {
         only('set-default-version', allow('iam:SetDefaultPolicyVersion')),
         only('pass-all-but-bucket', allBut(['iam:PassRole', 'lambda:CreateFunction', 'lambda:InvokeFunction'], 'arn:aws:s3:::acme-logs')),
         only('all-secret-arn', allow('secretsmanager:GetSecretValue', 'arn:aws:secretsmanager:*:*:secret:*')),
+        only('parameter-history', allow('ssm:GetParameterHistory')),
         // 대상이 좁아도 이어지는 Role
         only('edits-next', allow('iam:AttachRolePolicy', own('role', 'next')), allow('sts:AssumeRole', own('role', 'next'))),
         { name: 'next', trusts: [root(LAB)], last: 1 },
@@ -243,6 +245,54 @@ function lab() {
     ec2: { [REGION]: ['data-on-server', 'data-only-if-mfa', 'settings-on-server'].map((name, i) => ({ id: `i-0a1b2c3d4e5f6100${i}`, n: name, s: 'running', p: `arn:aws:iam::${LAB}:instance-profile/${name}` })) },
     config: { [REGION]: { lambda: [], ecs: [] } }, trail: {},
     eks: { [REGION]: { lab: [{ ns: 'web', sa: 'api', role: own('role', 'pod-identity'), target: own('role', 'unrelated') }] } },
+  }
+}
+
+/** 뚫렸을 때 어디까지 되는지의 예. 테스트에서만 읽는다: --profiles acme-reach */
+function reachLab() {
+  const arn = (service, rest) => `arn:aws:${service}:${REGION}:${REACH}:${rest}`
+  const only = (name, ...inline) => ({ name, trusts: [service('glue')], last: 1, inline })
+  const on = (name, type) => ({ name, trusts: [service(type)], use: ['AdministratorAccess'], last: 1 })
+  const mfa = { Bool: { 'aws:MultiFactorAuthPresent': 'true' } }
+  return {
+    id: REACH,
+    iam: account(REACH, {
+      users: [{ name: 'own-key', inline: [allow('iam:CreateAccessKey', 'arn:aws:iam::*:user/${aws:username}')] }],
+      roles: [
+        on('server-admin', 'ec2'), on('function-admin', 'lambda'), on('task-admin', 'ecs-tasks'), on('pull-image', 'ecs-tasks'),
+        // 돌고 있는 컴퓨트의 Role을 얻는 길
+        only('sends-command', allow('ssm:SendCommand')),
+        only('opens-session', allow('ssm:StartSession', arn('ec2', 'instance/*'))),
+        only('sends-no-document', allow('ssm:SendCommand', arn('ec2', 'instance/*'))),
+        only('sends-elsewhere', allow('ssm:SendCommand', [arn('ec2', 'instance/i-0ffffffffffffffff'), 'arn:aws:ssm:*:*:document/*'])),
+        only('sends-other-documents', allow('ssm:SendCommand'), deny('ssm:SendCommand', 'arn:aws:ssm:*:*:document/AWS-RunRemoteScript')),
+        only('changes-code', allow('lambda:UpdateFunctionCode')),
+        only('changes-and-runs-code', allow(['lambda:UpdateFunctionCode', 'lambda:InvokeFunction'], arn('lambda', 'function:billing'))),
+        only('changes-other-code', allow(['lambda:UpdateFunctionCode', 'lambda:InvokeFunction'], arn('lambda', 'function:other'))),
+        only('enters-task', allow('ecs:ExecuteCommand')),
+        // 다섯 묶음
+        only('nothing', allow('ec2:DescribeInstances')),
+        only('hides-if-mfa', allow(['cloudtrail:StopLogging', 'guardduty:DeleteDetector'], '*', mfa)),
+        only('deletes-one-bucket', allow('s3:DeleteObject', 'arn:aws:s3:::acme-billing/*')),
+        only('delete-denied', allow('s3:DeleteObject', 'arn:aws:s3:::acme-billing/*'), deny('s3:DeleteObject', 'arn:aws:s3:::acme-*')),
+        only('one-log-denied', allow('s3:DeleteObject', ['arn:aws:s3:::logs-?/*', 'arn:aws:s3:::logs-1/*']), deny('s3:DeleteObject', 'arn:aws:s3:::logs-1/?*')),
+        only('deletes-by-tag', allow('s3:DeleteObject', 'arn:aws:s3:::data/${aws:PrincipalTag/team}/*')),
+        only('role-own-key', allow('iam:CreateAccessKey', 'arn:aws:iam::*:user/${aws:username}')),
+        only('deletes-keys', allow('kms:ScheduleKeyDeletion', arn('kms', 'key/*'))),
+        only('shares-snapshots', allow('ec2:ModifySnapshotAttribute')),
+        only('enters-unread-account', allow('sts:AssumeRole', `arn:aws:iam::${MONITORING}:role/reader`)),
+        only('enters-any-account', allow('sts:AssumeRole', 'arn:aws:iam::*:role/deploy')),
+        // 외부에서 들어와 다른 Role로 넘어간다
+        { name: 'vendor', trusts: [root(PARTNER)], last: 1, inline: [allow('sts:AssumeRole', `arn:aws:iam::${REACH}:role/file-reader`)] },
+        { name: 'file-reader', trusts: [root(REACH)], use: ['AmazonS3ReadOnlyAccess'], last: 1 },
+      ],
+    }),
+    ec2: { [REGION]: [{ id: 'i-0a1b2c3d4e5f62000', n: 'app-1', s: 'running', p: `arn:aws:iam::${REACH}:instance-profile/server-admin` }] },
+    config: { [REGION]: {
+      lambda: [{ resourceName: 'billing', configuration: { role: `arn:aws:iam::${REACH}:role/function-admin` } }],
+      ecs: [{ resourceId: arn('ecs', 'task-definition/api:7'), configuration: { TaskRoleArn: `arn:aws:iam::${REACH}:role/task-admin`, ExecutionRoleArn: `arn:aws:iam::${REACH}:role/pull-image` } }],
+    } },
+    trail: {},
   }
 }
 function event(eventName, id, role, userIdentity) {

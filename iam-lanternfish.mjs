@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
-import { CONFIG, DATA, files, reads, readsText } from './exposure.mjs'
+import { CONFIG, DATA, SECRETS, blast, files, reads, readsText, takes } from './exposure.mjs'
 import { ANY_NAME, ESCALATE, conditionOf, coversAll, details, fields, list, overlap, permissions } from './permissions.mjs'
 import { openStore, saveAccount } from './store.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
@@ -67,6 +67,7 @@ const compute = []
 const accounts = []
 const assumed = {} // 역할 ARN → 최근 7일 { service, other, who }
 const CAP = 2000
+const lost = {} // 계정 → 읽지 못한 것(EC2, Lambda, ECS, assume). 여기서 이어지는 길은 '불가'가 아니라 '모름'이다
 const unread = new Map() // 정책 내용을 못 읽은 사용자·Role → 정책 이름
 const outRoot = resolve(opt.out)
 const dir = join(outRoot, new Date().toISOString().slice(0, 19).replaceAll(':', ''))
@@ -116,7 +117,7 @@ async function podIdentities(profile, region) {
 
 async function readAccount(profile) {
   const id = (await aws(profile, regions[0], 'sts', 'get-caller-identity')).Account
-  const miss = (what, reason) => notRead.push({ account: id, what: typeof what === 'string' ? asIs(what) : what, reason })
+  const miss = (what, reason, ...parts) => { notRead.push({ account: id, what: typeof what === 'string' ? asIs(what) : what, reason }); for (const part of parts) (lost[id] ??= new Set()).add(part) }
   const alias = await aws(profile, regions[0], 'iam', 'list-account-aliases').then((r) => r.AccountAliases[0], () => undefined)
   // AWS 관리형 정책까지 한 번에 받으면 옛 버전이 모두 딸려 와 50MB가 넘는다. 현재 버전만 따로 받는다.
   const [g, managed] = await Promise.all([
@@ -132,15 +133,16 @@ async function readAccount(profile) {
       if (Document) g.Policies.push({ ...p, PolicyVersionList: [{ VersionId: p.DefaultVersionId, IsDefaultVersion: true, Document }] })
     }
   }))
+  const partition = g.RoleDetailList[0]?.Arn.split(':')[1] ?? 'aws'
   await Promise.all(regions.map(async (region) => {
     // note: 이름 뒤에 붙는 설명(실행 역할 등). 문구는 text.json의 compute.*
-    const add = (type, name, role, note) => compute.push({ id: [type, id, region, name, note].filter(Boolean).join(':'), type, name, note, account: id, region, role })
+    const add = (type, name, role, note, arn) => compute.push({ id: [type, id, region, name, note].filter(Boolean).join(':'), type, name, note, account: id, region, role, arn: arn && `arn:${partition}:${arn}` })
     await aws(profile, region, 'ec2', 'describe-instances', '--query',
       'Reservations[].Instances[].{id:InstanceId,p:IamInstanceProfile.Arn,n:Tags[?Key==`Name`]|[0].Value,s:State.Name}')
       .then((r) => r.forEach((i) => {
         const role = g.RoleDetailList.find((x) => x.InstanceProfileList.some((p) => p.Arn === i.p))
-        if (i.s !== 'terminated') add('EC2', i.n ? `${i.n} (${i.id})` : i.id, role?.Arn)
-      }), (e) => miss(`EC2 ${region}`, why(e)))
+        if (i.s !== 'terminated') add('EC2', i.n ? `${i.n} (${i.id})` : i.id, role?.Arn, undefined, `ec2:${region}:${id}:instance/${i.id}`)
+      }), (e) => miss(`EC2 ${region}`, why(e), 'EC2'))
     for (const event of ['AssumeRole', 'AssumeRoleWithWebIdentity', 'AssumeRoleWithSAML'])
       await aws(profile, region, 'cloudtrail', 'lookup-events', '--lookup-attributes', `AttributeKey=EventName,AttributeValue=${event}`,
         '--start-time', new Date(Date.now() - 7 * day).toISOString(), '--max-items', `${CAP}`, '--query', 'Events[].CloudTrailEvent')
@@ -164,24 +166,24 @@ async function readAccount(profile) {
         if (a.target) add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, a.target, 'target')
       }), (e) => miss(`EKS Pod Identity ${region}`, why(e)))
     const recording = await aws(profile, region, 'configservice', 'describe-configuration-recorder-status')
-      .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(say('miss.lambda-ecs', { region }), why(e)) })
+      .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(say('miss.lambda-ecs', { region }), why(e), 'Lambda', 'ECS') })
     if (recording === undefined) return
-    if (!recording) return miss(say('miss.lambda-ecs', { region }), say('miss.config-off'))
+    if (!recording) return miss(say('miss.lambda-ecs', { region }), say('miss.config-off'), 'Lambda', 'ECS')
     // 기록하지 않는 유형은 0개로 나온다. 정말 없는 것과 구별되게 알린다. 전에 기록해 둔 것이 있을 수 있어 묻기는 한다.
     await aws(profile, region, 'configservice', 'describe-configuration-recorders').then((r) => {
       for (const [name, type] of [['Lambda', 'AWS::Lambda::Function'], ['ECS', 'AWS::ECS::TaskDefinition']])
-        if (!r.ConfigurationRecorders.some((x) => records(x.recordingGroup, type))) miss(`${name} ${region}`, say('miss.config-type', { type }))
-    }, (e) => miss(say('miss.lambda-ecs', { region }), say('miss.config-scope', { reason: why(e) })))
+        if (!r.ConfigurationRecorders.some((x) => records(x.recordingGroup, type))) miss(`${name} ${region}`, say('miss.config-type', { type }), name)
+    }, (e) => miss(say('miss.lambda-ecs', { region }), say('miss.config-scope', { reason: why(e) }), 'Lambda', 'ECS'))
     const query = (expression) => aws(profile, region, 'configservice', 'select-resource-config', '--expression', expression)
       .then((r) => r.Results.map(JSON.parse))
     await query("SELECT resourceName, configuration.role WHERE resourceType = 'AWS::Lambda::Function'")
-      .then((r) => r.forEach((f) => add('Lambda', f.resourceName, f.configuration?.role)), (e) => miss(`Lambda ${region}`, why(e)))
+      .then((r) => r.forEach((f) => add('Lambda', f.resourceName, f.configuration?.role, undefined, `lambda:${region}:${id}:function:${f.resourceName}`)), (e) => miss(`Lambda ${region}`, why(e), 'Lambda'))
     await query("SELECT resourceName, resourceId, configuration.TaskRoleArn, configuration.ExecutionRoleArn WHERE resourceType = 'AWS::ECS::TaskDefinition'")
       .then((r) => r.forEach((t) => {
         const name = (t.resourceId || t.resourceName).split('/').at(-1)
         if (t.configuration?.TaskRoleArn) add('ECS', name, t.configuration.TaskRoleArn)
         if (t.configuration?.ExecutionRoleArn) add('ECS', name, t.configuration.ExecutionRoleArn, 'execution')
-      }), (e) => miss(`ECS ${region}`, why(e)))
+      }), (e) => miss(`ECS ${region}`, why(e), 'ECS'))
   }))
   // 읽는 도중 누가 IAM을 바꾸면 Role에는 붙어 있는데 정책 내용은 없을 수 있다. 그대로 계산하면 '권한 없음'이 된다.
   const readable = new Set(g.Policies.filter((p) => p.PolicyVersionList.some((v) => v.IsDefaultVersion)).map((p) => p.Arn))
@@ -209,7 +211,6 @@ const client = await getCollectClient(configs, 'aws')
 const stored = await client.allAccounts()
 if (accounts.some((a) => !stored.includes(a.id))) stop(say('cli.store-lost', { all: accounts.map((a) => a.id).join(', '), found: stored.join(', ') || '-' }))
 
-const SECRETS = ['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath']
 const powersOf = (p) => p.admin ? ['admin'] : [
   p.broad && 'broad',
   ESCALATE.some((a) => p.anywhere.has(a)) && 'escalate',
@@ -267,12 +268,24 @@ const hops = []
 for (const r of principals.filter((p) => p.trusts.some((t) => t.kind === 'AWS'))) {
   await whoCan(configs, 'aws', { resource: r.arn, resourceAccount: r.account, actions: ['sts:AssumeRole'], workerThreads: 0 })
     .then((w) => list(w.allowed).forEach((a) => principals.some((p) => p.arn === a.principal) && a.principal !== r.arn &&
-      hops.push({ how: 'assume', from: a.principal, to: r.arn, conditional: !!a.conditions })), (e) => notRead.push({ account: r.account, what: say('miss.callers', { name: r.name }), reason: why(e) }))
+      hops.push({ how: 'assume', from: a.principal, to: r.arn, conditional: !!a.conditions })), (e) => {
+      notRead.push({ account: r.account, what: say('miss.callers', { name: r.name }), reason: why(e) })
+      for (const a of accounts) (lost[a.id] ??= new Set()).add('assume')
+    })
 }
 
 for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes('admin')))
   for (const r of principals.filter((r) => r.type === 'role' && r.account === p.account && r !== p))
     for (const { service, conditional } of perms.get(p.arn).passTo(r)) hops.push({ how: 'pass', service, from: p.arn, to: r.arn, conditional })
+// 이미 돌고 있는 컴퓨트에 들어가 그 Role을 얻는 길. 같은 Role을 쓰는 컴퓨트가 많으면 가장 쉬운 하나만 남긴다.
+for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes('admin'))) {
+  const best = new Map()
+  for (const c of compute.filter((c) => c.account === p.account && c.role && c.role !== p.arn && perms.has(c.role))) {
+    const way = takes(perms.get(p.arn), c)
+    if (way && !(best.get(c.role)?.conditional <= way.conditional)) best.set(c.role, { how: 'compute', ...way, compute: c.id, from: p.arn, to: c.role })
+  }
+  hops.push(...best.values())
+}
 
 // ---------- 대상이 좁아도 관리자가 되는 길 ----------
 const templatesOf = new Map(await Promise.all(ESCALATE.map(async (a) => [a, (await details(a))?.templates ?? ['*']])))
@@ -431,6 +444,19 @@ for (const p of undecided().filter((p) => !pathToAdmin(p.arn))) {
   if (edit) raise(p, editText(p, edit), isConditional)
 }
 
+/** 다른 권한을 얻는 길: 가장 센 것부터 */
+function movesOf(p) {
+  if (p.powers.includes('admin')) return [{ what: 'blast.is-admin', how: 'yes' }]
+  const how = (conditional) => conditional ? 'cond' : 'yes'
+  const [sure, all] = [false, true].map((c) => reachable(p.arn, c).size - 1)
+  return [
+    strongest.has(p.arn) && { what: 'blast.becomes-admin', how: how(strongest.get(p.arn)) },
+    p.path && { what: 'blast.path', n: p.path.length, how: how(p.path.some((h) => h.conditional)) },
+    sure && { what: 'blast.reach', n: sure, how: 'yes' },
+    all > sure && { what: 'blast.reach', n: all - sure, how: 'cond' },
+  ].filter(Boolean)
+}
+
 const computeName = (c) => {
   const name = c.name === '*' ? say('compute.all-pods') : c.name
   return c.note ? joined([name, ' (', say(`compute.${c.note}`), ')'], '') : typeof name === 'string' ? asIs(name) : name
@@ -444,6 +470,9 @@ for (const p of principals) {
   if (strongest.get(p.arn) !== false) p.path = pathToAdmin(p.arn, !strongest.has(p.arn))
   // 마지막 주체가 조건이 맞을 때만 관리자면 마지막 단계도 조건부다
   if (p.path && strongest.get(p.path.at(-1).to)) p.path = [...p.path.slice(0, -1), { ...p.path.at(-1), conditional: true }]
+  const { x, groups } = raw.get(p.arn)
+  p.blast = blast(perms.get(p.arn), { moves: movesOf(p), documents: documentsOf([x, ...groups]), boundary: x.PermissionsBoundary && defaultDocs.get(x.PermissionsBoundary.PermissionsBoundaryArn),
+    own, lost: lost[p.account] ?? new Set(), hasLostAccount: read.some((g) => !g), isUnread: unread.has(p.arn) })
   const attached = compute.filter((c) => c.role === p.arn)
   const servers = attached.length ? say('evidence.compute', { names: joined(attached.map(computeName), ', ') }) : undefined
   const outside = p.trusts.filter((t) => t.kind === 'AWS' && t.who !== '*' && !own.has(accountOf(t.who)))
@@ -494,7 +523,7 @@ const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, n
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
 write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length }, findings }, null, 1))
-const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute)\./.test(k))), changes, findings, compute, principals, hops }
+const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, compute, principals, hops }
 write('map.json', JSON.stringify(map))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
 console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])

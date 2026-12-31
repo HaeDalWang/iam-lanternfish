@@ -11,7 +11,7 @@ A command-line tool that reads IAM across multiple AWS accounts and outputs a si
   <img src="docs/img/map-en.png" alt="Map showing a privilege escalation path from an external account to admin">
 </picture>
 
-The real tool computed this screen from made-up data: 2 accounts of a fictional company, acme. An external partner account (`777788889999`) can enter through the `partner-support` Role with no conditions. From there it is 2 steps to admin: assume the CDK deploy Role, then PassRole to CloudFormation.
+The real tool computed this screen from made-up data: 2 accounts of a fictional company, acme. An external partner account (`777788889999`) can enter through the `partner-support` Role with no conditions. From there it is 1 step to admin: change the code of the Lambda function `migrate-orders-2025`, which runs with an admin Role.
 
 ## Quick start
 
@@ -43,7 +43,7 @@ I have responded to a security incident. It taught me how delicate that work is.
 The output has 3 views. All three share the same selection.
 
 - **Map** (default): Connects who uses a Role, which Role it is, and why it is risky with lines.
-- **Key questions**: Directly answers 6 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?"
+- **Key questions**: Directly answers 7 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?"
 - **Table**: Shows one row per Role with the risks it triggers.
 
 <picture>
@@ -55,6 +55,7 @@ The output has 3 views. All three share the same selection.
 - Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
 - Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
 - Finds who can download every S3 file, DynamoDB table, SQS message, or log, and who can see secrets written in environment variables. It goes by allowed actions, so `ReadOnlyAccess`, `ViewOnlyAccess`, and a Role with only `s3:GetObject` blocked each get a different answer.
+- Shows what an attacker could do with the selected user or Role: take data out, gain other access, keep a way back in, hide traces, and delete or run up costs. Each is possible, with conditions, not possible, or unknown when something could not be read.
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
 - Unreadable data is never hidden; it is listed as failed to read. If policy content cannot be read, the Role is raised at the highest severity.
 
@@ -83,7 +84,7 @@ You can run the same kind of comparison on your own account with `npm run compar
 - Privilege escalation detection only finds assume, 13 IAM change actions plus creating a new user or Role, and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
 - Does not find paths that become admin by detaching a policy that contains a Deny.
 - A download that a bucket policy or KMS key policy blocks may still appear under "Downloads all data". Other stores such as S3 directory buckets, RDS, and Redshift are not checked.
-- Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
+- Entering compute over SSH or EC2 Instance Connect, or running commands in EKS pods, is not included. Whether the SSM agent or ECS Exec is on is not checked, so those paths are shown as "only when conditions match".
 - Does not check access key age.
 - Lambda and ECS connections only appear in regions where AWS Config is on and records those types. Otherwise they are listed as failed to read.
 - EKS IRSA is shown from the service account written in the trust policy. Whether that pod is actually running is not checked.

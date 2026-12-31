@@ -11,7 +11,7 @@
   <img src="docs/img/map.png" alt="외부 계정에서 관리자까지 이어지는 권한 상승 경로를 보여 주는 지도">
 </picture>
 
-가상 회사 acme의 계정 2개를 예시로 만들고 실제 도구로 계산한 화면입니다. 외부 협력사 계정(`777788889999`)이 조건 없이 `partner-support` Role로 들어온 뒤, 2단계(CDK 배포 Role assume → CloudFormation에 PassRole) 만에 관리자가 되는 경로가 보입니다.
+가상 회사 acme의 계정 2개를 예시로 만들고 실제 도구로 계산한 화면입니다. 외부 협력사 계정(`777788889999`)이 조건 없이 `partner-support` Role로 들어온 뒤, 1단계(관리자 Role을 쓰는 Lambda 함수 `migrate-orders-2025`의 코드 바꾸기) 만에 관리자가 되는 경로가 보입니다.
 
 ## 빠른 시작
 
@@ -44,7 +44,7 @@ node iam-lanternfish.mjs --help
 결과 화면에는 보기 3개가 있습니다. 세 화면은 선택한 항목을 공유합니다.
 
 - **지도**(기본): 누가 쓰는지, 어떤 Role인지, 왜 위험한지를 선으로 연결해 보여 줍니다.
-- **핵심 질문**: "누가 관리자 권한을 쓸 수 있나?", "계정 외부에서 누가 들어올 수 있나?" 등 질문 6개에 바로 답합니다.
+- **핵심 질문**: "누가 관리자 권한을 쓸 수 있나?", "계정 외부에서 누가 들어올 수 있나?" 등 질문 7개에 바로 답합니다.
 - **표**: Role마다 어떤 위험에 걸렸는지 한 줄로 보여 줍니다.
 
 <picture>
@@ -56,6 +56,7 @@ node iam-lanternfish.mjs --help
 - assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
 - GitHub Actions, GitLab, Terraform Cloud, EKS 같은 OIDC 신뢰 정책이 다른 조직이나 모든 파드에 열려 있는지 찾습니다. 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다.
 - S3 파일, DynamoDB 테이블, SQS 메시지, 로그를 전부 내려받을 수 있는 주체와 환경변수에 적힌 비밀값을 볼 수 있는 주체를 찾습니다. 허용된 작업으로 판정하므로 `ReadOnlyAccess`, `ViewOnlyAccess`, `s3:GetObject`만 막은 Role이 서로 다르게 나옵니다.
+- 고른 사용자·Role이 뚫리면 할 수 있는 일을 데이터 유출, 다른 권한 얻기, 계속 남아 있기, 흔적 지우기, 삭제·비용으로 나눠 보여 줍니다. 각각 가능, 조건부, 불가로 답하고 읽지 못한 것에 달려 있으면 모름으로 답합니다.
 - CloudTrail에서 최근 7일간 Role이 실제로 assume된 횟수를 사람·다른 계정과 AWS 서비스로 나눠 셉니다. 지난 점검과 비교해 신규 위험과 해소된 위험도 보여 줍니다.
 - 읽지 못한 곳은 숨기지 않고 "조회 실패"로 표시합니다. 정책 내용을 못 읽으면 "권한 계산 불가"를 가장 높은 위험도로 올립니다.
 
@@ -84,7 +85,7 @@ node iam-lanternfish.mjs --help
 - 권한 상승은 assume, IAM 변경 작업 13개와 새 사용자·Role 만들기, PassRole(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions 7종)만 찾습니다.
 - Deny가 적힌 정책을 떼어 내서 관리자가 되는 길은 찾지 않습니다.
 - 버킷 정책과 KMS 키 정책이 막는 다운로드도 "데이터 전체 내려받기"로 나올 수 있습니다. S3 디렉터리 버킷, RDS, Redshift 같은 다른 저장소는 보지 않습니다.
-- SSM이나 SSH로 EC2에 접속해 그 서버의 Role을 쓰는 경로나 기존 Lambda 코드를 바꾸는 경로는 빠집니다.
+- SSH나 EC2 Instance Connect로 서버에 접속하거나 EKS 파드에서 명령을 실행하는 경로는 빠집니다. SSM 에이전트와 ECS Exec이 켜져 있는지는 확인하지 않아 "조건이 맞을 때만"으로 나옵니다.
 - 액세스 키 나이는 보지 않습니다.
 - Lambda와 ECS 연결은 AWS Config가 켜져 있고 그 유형을 기록하는 리전에서만 나옵니다. 아니면 "조회 실패"로 알려 줍니다.
 - EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 보여 줍니다. 그 파드가 실제로 떠 있는지는 확인하지 않습니다.

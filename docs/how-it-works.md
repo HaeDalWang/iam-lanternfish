@@ -12,8 +12,8 @@ flowchart LR
 Here is how the `partner-support` role ends up rated `Check immediately` in a 2-account example for the fictional company `acme`. All example data is fabricated, and the actual tool performs the calculation.
 
 1. An external partner account (`777788889999`) can assume the `partner-support` role without conditions.
-2. The `partner-support` role assumes a CDK deploy role. (Step 1)
-3. The CDK deploy role uses PassRole with CloudFormation to reach admin. (Step 2)
+2. The `partner-support` role can change and run the code of Lambda functions.
+3. The Lambda function `migrate-orders-2025` runs with an admin role, so changing its code gives admin access. (Step 1)
 4. Because there is a path to admin and an external account can assume it without conditions, it is rated `Check immediately`.
 
 ## 1. Read
@@ -40,6 +40,7 @@ The tool finds connections where permissions carry over, including roles attache
 - **assume**: Connects only when both the trust policy and the caller's permissions allow it.
 - **PassRole**: Connects only when the caller can `iam:PassRole` that role, the role's trust policy allows that service, and the action to run the service (for example, `cloudformation:CreateStack` for CloudFormation) is also allowed. It checks the `iam:PassedToService` condition and targets 7 services (CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions).
 - **IAM changes**: A principal that can change another role's trust policy (`iam:UpdateAssumeRolePolicy`) or create another user's access key or password (`iam:CreateAccessKey`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`) can become that principal. The tool does not read whether a password already exists, so password changes are marked "only when conditions match".
+- **Running compute**: Entering EC2 through SSM (`ssm:SendCommand`, `ssm:StartSession`), changing Lambda code (`lambda:UpdateFunctionCode`), or running a command in an ECS container (`ecs:ExecuteCommand`) gives the role of that compute. Only compute that was actually read is connected. Whether the SSM agent or ECS Exec is on is not read, so these are "only when conditions match". For Lambda, the path is unconditional only if the caller can also run the changed function (`lambda:InvokeFunction`).
 - **Making itself admin**: A principal that can change the policies of itself, or of a user or role it can move to through the connections above, can become admin. So can one that can create a new user or role and attach a policy to it.
 - **Paths to admin**: Follows the connections above to find the shortest path to a role with admin permissions (BFS). It looks for an unconditional path first. If none exists, it marks a conditional path as "only when conditions match".
 
@@ -68,6 +69,23 @@ The tool looks at which actions are allowed without a target restriction, not at
 - If only bucket ARNs (`arn:aws:s3:::*`) are blocked, an S3 access point may still allow reading. Whether one exists is not read, so this is shown as "only when conditions match".
 - Ways to read data with actions outside the table are not found.
 - Bucket policies and KMS key policies are not read. If they block access, the download may not work in practice.
+
+### If this access is taken over
+
+Shows what can be done with the permissions of the selected user or role, in five groups. This does not change the risk level.
+
+| Group | What it looks at |
+| --- | --- |
+| Take data out | The actions in the table above, reading secrets and SSM parameters, sharing snapshots outside (`ec2:ModifySnapshotAttribute`, `rds:ModifyDBSnapshotAttribute`) |
+| Gain other access | Paths to admin, and users and roles that can be reached |
+| Keep a way back in | `iam:CreateAccessKey`, `CreateUser`, `CreateLoginProfile`, `UpdateLoginProfile`, `UpdateAssumeRolePolicy` |
+| Hide traces | `cloudtrail:StopLogging`, `DeleteTrail`, `PutEventSelectors`, `guardduty:DeleteDetector`, `config:StopConfigurationRecorder` |
+| Delete or run up costs | `s3:DeleteObject`, `DeleteObjectVersion`, `kms:ScheduleKeyDeletion`, `ec2:RunInstances`, `bedrock:InvokeModel` |
+
+- A narrow target such as one bucket still counts as `possible`, marked "some targets only". `With conditions` means the policy has a condition, or it depends on a setting that was not read.
+- `kms:ScheduleKeyDeletion` also needs the KMS key policy, which is not read, so it is `with conditions`.
+- If policies, compute, or another account could not be read and the answer depends on them, it is `unknown`, not `not possible`.
+- `Not possible` means none of the actions in the table are allowed. It does not rule out other ways.
 
 ### OIDC trust policies
 

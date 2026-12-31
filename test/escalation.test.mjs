@@ -17,6 +17,7 @@ test('관리자가 될 수 있는 권한은 대상을 ARN으로 적어도 걸린
   assert.deepEqual(rules('set-default-version'), ['power-escalate'])
   assert.deepEqual(rules('pass-all-but-bucket'), ['path-admin', 'power-passrole'])
   assert.deepEqual(rules('all-secret-arn'), ['power-secrets'])
+  assert.deepEqual(rules('parameter-history'), ['power-secrets']) // 응답에 파라미터 값이 들어 있다
 })
 
 test('대상이 하나뿐이어도 자기 자신이나 넘어갈 수 있는 주체를 바꾸면 걸린다', () => {

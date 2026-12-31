@@ -22,18 +22,6 @@
 
 ## 할 일
 
-### [duet] 8. "이 권한이 뚫리면 어디까지 되나"를 지도에 표시
-
-사용자나 Role을 고르면 침해 때 할 수 있는 일을 묶음으로 보여 준다. 침해 대응 중에 가장 먼저 묻는 질문이다.
-
-- **데이터 유출**: 7번의 결과. 스냅샷 외부 공유(`ec2:ModifySnapshotAttribute`, `rds:ModifyDBSnapshotAttribute`)도 넣는다.
-- **다른 권한 얻기**: 지금의 관리자 경로에 이미 돌고 있는 컴퓨트를 이용하는 길을 더한다. `ssm:SendCommand`·`ssm:StartSession`(EC2), `lambda:UpdateFunctionCode`(Lambda), `ecs:ExecuteCommand`(ECS)로 그 컴퓨트의 Role을 얻는다. 실제로 붙어 있는 컴퓨트를 읽었을 때만 연결한다. SSM 에이전트나 ECS Exec 설정을 확인하지 못했으면 "조건이 맞을 때만"으로 표시한다.
-- **계속 남아 있기**: `iam:CreateAccessKey`, `iam:CreateUser`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`, `iam:UpdateAssumeRolePolicy`
-- **흔적 지우기**: `cloudtrail:StopLogging`·`DeleteTrail`·`PutEventSelectors`, `guardduty:DeleteDetector`, `config:StopConfigurationRecorder`
-- **삭제·비용**: `s3:DeleteObject`·`DeleteObjectVersion`, `kms:ScheduleKeyDeletion`, `ec2:RunInstances`, `bedrock:InvokeModel`
-
-끝난 기준: 고른 항목의 오른쪽 칸에 묶음 5개가 가능·조건부·불가로 나온다. 핵심 질문에 "외부에서 들어온 사람이 어디까지 갈 수 있나?"가 있다. 조회 실패한 부분은 "불가"가 아니라 "모름"으로 나온다.
-
 ### [duet] 9. 조치 명령 복사
 
 위험 항목마다 바로 붙여 넣을 수 있는 AWS CLI 명령을 보여 준다. **도구는 명령을 실행하지 않는다.** 읽기 전용이라는 약속은 그대로다.

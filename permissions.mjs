@@ -43,6 +43,8 @@ const arnOverlap = (a, b) => { const y = fields(b); return fields(a).every((x, i
 const usable = (d, r) => /^\*+$/.test(r) || !d || d.arns.some((a) => arnOverlap(r, a))
 // 어떤 정책에도 적혀 있지 않을 이름. 이 이름까지 허용하면 그 종류를 전부 허용한 것이다.
 export const ANY_NAME = '\u0001'.repeat(64)
+/** 와일드카드가 가리키는 이름 가운데 정책에 따로 적히지 않은 하나 */
+export const someName = (pattern) => pattern.replaceAll('*', ANY_NAME).replaceAll('?', ANY_NAME[0])
 /**
  * pattern이 그 계정에 있는 이 종류의 리소스를 전부 가리키는가.
  * 리전 하나의 전부도 전부로 본다. 제외 목록과 Deny를 볼 때(strict)는 모든 리전이어야 한다.
@@ -97,11 +99,15 @@ export async function permissions(client, arn) {
   const scoped = new Map() // 작업 → 그 작업이 든 묶음
   const anywhere = new Set() // 대상 제한 없이, 조건도 없이 허용된 작업
   const maybe = new Map() // 대상 제한은 없지만 조건이 붙은 작업 → 조건
+  const partly = new Map() // 일부 대상에만 되는 작업 → 조건이 맞을 때만인가
   const denies = list(policy.Statement).filter((s) => s.Effect === 'Deny')
   // 대부분의 Role에는 Deny가 없거나 몇 개뿐이다. 작업마다 모두 훑지 않게 작업별로 모아 둔다.
   const deniesOf = Object.groupBy(denies.flatMap((s) => list(s.Action).map((a) => [a, s])), ([a]) => a)
   const whole = (d, st, strict) => (d?.templates.length ? d.templates : ['*']).filter((t) => st.NotResource
     ? !list(st.NotResource).some((r) => coversAll(r, t, arn, !strict)) : list(st.Resource).some((r) => coversAll(r, t, arn, strict)))
+  const name = arn.split('/').at(-1)
+  // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
+  const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
   for (const st of list(policy.Statement)) {
     if (st.Effect !== 'Allow') continue
     const condition = conditionOf(st)
@@ -116,6 +122,13 @@ export async function permissions(client, arn) {
       // 버킷 쪽 ARN을 모두 막아도 S3 액세스 포인트로는 될 수 있다. 액세스 포인트가 있는지는 읽지 않으므로 조건부로 본다.
       if (open.length && open.every((t) => t.includes(':accesspoint'))) maybe.set(action, condition ?? UNSURE)
       else if (open.length) conditional ? maybe.set(action, condition) : anywhere.add(action)
+      // 적힌 대상마다, 그 안의 아무 이름 하나가 Deny에 걸리지 않으면 되는 것이다
+      const isDenied = (one) => list(deniesOf[action]).some(([, s]) => !conditionOf(s) && (s.NotResource ? !list(s.NotResource).some((x) => arnOverlap(x, one)) : list(s.Resource).some((x) => arnOverlap(x, one))))
+      for (const r of st.NotResource ? [] : on.filter((r) => !/^\*+$/.test(r))) {
+        const bound = bind(r)
+        if (/\$\{aws:username\}/i.test(r) && !arn.includes(':user/')) continue // Role에는 사용자 이름이 없어 아무 대상과도 맞지 않는다
+        if (!isDenied(someName(bound))) partly.set(action, (conditional || bound.includes('${')) && (partly.get(action) ?? true))
+      }
       const service = action.split(':')[0]
       const level = d?.level ?? 'Unknown'
       const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
@@ -124,9 +137,6 @@ export async function permissions(client, arn) {
       scoped.set(action, [...list(scoped.get(action)), groups.get(same)])
     }
   }
-  const name = arn.split('/').at(-1)
-  // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
-  const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
   /** 이 대상에 닿는가: true | 'cond'(모르는 변수가 있음) | false */
   const reaches = (r, target) => {
     const bound = bind(r)
@@ -162,5 +172,5 @@ export async function permissions(client, arn) {
   const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
   const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
     ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
-  return { can, passTo, allows, scopes, anywhere, maybe, broad, admin, ifCondition, denies }
+  return { can, passTo, allows, scopes, anywhere, maybe, partly, broad, admin, ifCondition, denies }
 }
