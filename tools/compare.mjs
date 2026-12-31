@@ -29,7 +29,7 @@ if (!Number.isInteger(Number(opt.seed))) stop('--seed must be a whole number.')
 
 const run = promisify(execFile)
 /** 오류 문장에는 ARN이 들어 있으므로 오류 이름만 남긴다 */
-const aws = (...args) => run('aws', [...args, '--profile', opt.profile, '--region', 'us-east-1', '--output', 'json'], { maxBuffer: 2 ** 28 })
+const aws = (...args) => run('aws', [...args, '--profile', opt.profile, '--region', 'us-east-1', '--output', 'json'], { maxBuffer: 2 ** 28, env: { ...process.env, AWS_RETRY_MODE: 'adaptive', AWS_MAX_ATTEMPTS: '12' } }) // 시뮬레이터는 호출 제한이 낮아 기본 재시도로는 절반이 버려진다
   .then((r) => { try { return JSON.parse(r.stdout) } catch { throw new Error('UnreadableAnswer') } }, (e) => { throw new Error(e.code === 'ENOENT' ? 'NoAwsCli' : String(e.stderr).match(/An error occurred \((\w+)\)/)?.[1] ?? 'Failed') })
 
 const root = resolve(opt.out)
