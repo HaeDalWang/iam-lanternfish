@@ -106,12 +106,14 @@ Each risk item gets a unique ID (criterion + user/role + evidence) to compare wi
 For each user or role with a risk, the tool writes commands to paste into bash or zsh. It does not run them. `findings.json` holds the same commands under `commands`, by ARN, with `reversible` telling whether they can be undone.
 
 - **Stop**: Attaches the AWS managed policy `AWSDenyAll`, which blocks every action. The command to undo it is right below.
-- **Delete**: Saves the current settings to a file → detaches policies → removes it from instance profiles and groups → deletes it. It goes on only after checking that the saved file contains the role.
+- **Delete**: Saves the current settings to a file → detaches policies → removes it from instance profiles and groups → deletes it. It goes on only after checking that the saved file contains the role. If the last delete fails, it attaches `AWSDenyAll` to keep it stopped.
 - Every command first checks the account number of the profile, and nothing runs after a step that fails.
-- If it is attached to compute or was assumed in the last 7 days, it is marked "In use now". If it is the role behind the profile that ran the check, the tool warns that you cannot undo it with that profile.
+- If it is attached to compute or was used in the last 7 days, it is marked "In use now". If there is no such sign but some compute or CloudTrail events could not be read, it says the check is incomplete. It always says so for users, because their last use is not read. If it is the role behind the profile that ran the check, the tool warns that you cannot undo it with that profile.
 - No commands are made for service-linked roles or for roles created by IAM Identity Center (`/aws-reserved/`).
 - No commands are made if a name does not follow IAM rules (letters, digits, and `_+=,.@-`).
 - Deleting a user fails at the last command if access keys, MFA devices, SSH keys, or certificates remain. These are not read, so they are not in the commands.
+
+![Commands to respond for the web-server role](img/commands-en.png)
 
 ## Safeguards against errors
 

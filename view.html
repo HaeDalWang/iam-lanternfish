@@ -300,7 +300,7 @@ function commandRows(side,p){
   const c=D.commands?.[p.arn];if(!c)return
   if(c.why)return section(side,t('commands'),[el('p','dim',t('commands.'+c.why))])
   const [stop,remove]=c.list
-  section(side,t('commands'),[el('p','dim',t('commands.note')),c.inUse&&el('p','warn',t('commands.in-use',{names:L(c.inUse)})),c.isSelf&&el('p','warn',t('commands.self')),
+  section(side,t('commands'),[el('p','dim',t('commands.note')),c.inUse&&el('p','warn',t('commands.in-use',{names:L(c.inUse)})),c.isUseUnknown&&el('p','warn',t('commands.use-unknown')),c.isSelf&&el('p','warn',t('commands.self')),
     stop.command?code(t('commands.stop'),stop.command):el('p','',t('commands.stopped')),code(t('commands.undo'),stop.undo),
     el('details','',null,el('summary','',t('commands.delete')),el('p','dim',t('commands.delete-note')),p.type==='user'&&el('p','dim',t('commands.user-note')),code(t('commands.delete-run'),remove.command))].filter(Boolean))
 }

@@ -39,14 +39,16 @@ export function commandsFor(x, { account, profile }) {
       `f="iam-backup-${account}-${name}-$(date +%Y%m%d%H%M%S).json"`,
       `aws iam get-account-authorization-details --filter ${kind === 'role' ? 'Role' : 'User'} --query "${list}[?${key}=='${name}']|[0]" --output json --profile ${quote(profile)} > "$f"`,
       `grep -q '"${key}"' "$f"`,
+      // 최대 세션 시간과 설명은 get-role에만 나온다
+      ...(kind === 'role' ? [`${iam('get-role')} --output json > "role-$f"`, `grep -q '"${key}"' "role-$f"`] : []),
       ...attached.filter((a) => a !== denyAll).map((a) => iam(`detach-${kind}-policy`, ` --policy-arn ${quote(a)}`)),
       ...inline.map((n) => iam(`delete-${kind}-policy`, ` --policy-name ${quote(n)}`)),
       ...profiles.map((n) => iam('remove-role-from-instance-profile', ` --instance-profile-name ${quote(n)}`)),
       ...groups.map((g) => iam('remove-user-from-group', ` --group-name ${quote(g)}`)),
       ...(kind === 'user' ? [ignoreMissing(iam('delete-login-profile'))] : []),
-      // 멈추려고 붙인 AWSDenyAll은 마지막에 뗀다
+      // 정책이 붙어 있으면 지우지 못하므로 멈추려고 붙인 AWSDenyAll은 마지막에 뗀다. 지우기에 실패하면 다시 붙여 멈춘 채로 둔다.
       ignoreMissing(iam(`detach-${kind}-policy`, ` --policy-arn '${denyAll}'`)),
-      iam(`delete-${kind}`),
+      `{ ${iam(`delete-${kind}`)} || { ${iam(`attach-${kind}-policy`, ` --policy-arn '${denyAll}'`)}; false; }; }`,
     ),
   }
   return { list: [stop, remove] }
