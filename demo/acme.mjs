@@ -163,6 +163,9 @@ function lab() {
         { name: 'team-policy', versions: [[allow('ec2:DescribeInstances')]] },
         { name: 'shrunk-policy', versions: [[allow(['iam:SetDefaultPolicyVersion'], own('policy', 'shrunk-policy'))], [allow('*')]] },
         { name: 's3-boundary', versions: [[allow('s3:*'), allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], [own('role', 'capped'), own('role', 'drops-boundary')])]] },
+        // 경계를 스스로 떼거나 고칠 수 있으면 경계가 막지 못한다
+        { name: 'loose-boundary', versions: [[allow('s3:*'), allow('iam:DeleteRolePermissionsBoundary', [own('role', 'unlocks-itself'), own('role', 'unlocks-nothing')]), allow('iam:CreatePolicyVersion', own('policy', 'loose-boundary'))]] },
+        { name: 'tight-boundary', versions: [[allow('s3:*'), allow('iam:PutRolePolicy', own('role', 'really-capped'))]] },
         { name: 'one-version', versions: [[allow(['iam:SetDefaultPolicyVersion'], own('policy', 'one-version'))]] },
       ],
       roles: [
@@ -220,6 +223,11 @@ function lab() {
         only('starts-query', allow('logs:StartQuery')),
         only('lists-buckets', allow(['s3:ListAllMyBuckets', 's3:ListBucket', 'lambda:GetPolicy'])),
         { ...only('capped', allow('iam:PutRolePolicy', own('role', 'capped'))), boundary: 's3-boundary' },
+        { ...only('unlocks-itself', allow('*')), boundary: 'loose-boundary' },
+        { ...only('rewrites-boundary', allow('*')), boundary: 'loose-boundary' },
+        { ...only('unlocks-nothing', allow(['s3:*', 'iam:DeleteRolePermissionsBoundary'])), boundary: 'loose-boundary' },
+        { ...only('really-capped', allow('iam:PutRolePolicy', own('role', 'really-capped'))), boundary: 'tight-boundary' },
+        { ...only('capped-admin', allow('*')), boundary: 'tight-boundary' },
         only('makes-role-denied', allow(['iam:CreateRole', 'iam:AttachRolePolicy']), deny('iam:AttachRolePolicy', own('role', '*'))),
         only('makes-role-elsewhere', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], `arn:aws:iam::${PARTNER}:role/*`)),
         only('edits-one-other', allow(['iam:AttachRolePolicy', 'iam:PutRolePolicy'], own('role', 'unrelated'))),
