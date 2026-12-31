@@ -49,7 +49,7 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 </picture>
 
 - 정책에 적힌 글자가 아니라 와일드카드, Deny, 권한 경계까지 반영해 실제로 허용되는 작업을 계산합니다. 계산에는 오픈소스 `iam-lens`를 씁니다.
-- assume과 PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS에 붙은 Role까지 연결합니다.
+- assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS에 붙은 Role까지 연결합니다.
 - CloudTrail에서 최근 7일간 Role이 실제로 assume된 횟수를 사람·다른 계정과 AWS 서비스로 나눠 셉니다. 지난 점검과 비교해 신규 위험과 해소된 위험도 보여 줍니다.
 - 읽지 못한 곳은 숨기지 않고 "조회 실패"로 표시합니다. 정책 내용을 못 읽으면 "권한 계산 불가"를 가장 높은 위험도로 올립니다.
 
@@ -67,11 +67,14 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 
 고친 뒤 다른 표본 479건에서는 "못 한다"고 잘못 말한 경우가 0건, "된다"고 잘못 말한 경우가 1건이었습니다. 조건이 붙은 권한은 맞고 틀림을 따지지 않고 "조건이 맞을 때만"으로 표시합니다.
 
+이 수치는 작업 하나하나가 허용되는지 계산한 것만 잰 결과입니다. "관리자가 될 수 있나" 같은 위험 판정이 맞는지는 재지 않았습니다. 위험 판정은 가상 데이터 테스트로만 확인합니다.
+
 ## 아직 못 하는 것
 
 - SCP와 RCP는 반영하지 않습니다. 실제로는 막힌 권한이 가능하다고 나올 수 있습니다.
 - 버킷이나 KMS 키 같은 리소스 정책은 반영하지 않습니다. 리소스 정책에서만 허용한 접근은 빠집니다.
-- 권한 상승은 assume과 PassRole(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions 7종)만 찾습니다.
+- 권한 상승은 assume, IAM 변경 작업 13개와 새 사용자·Role 만들기, PassRole(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions 7종)만 찾습니다.
+- 권한 경계나 Deny를 떼어 내서 관리자가 되는 길은 찾지 않습니다.
 - SSM이나 SSH로 EC2에 접속해 그 서버의 Role을 쓰는 경로나 기존 Lambda 코드를 바꾸는 경로는 빠집니다.
 - 액세스 키 나이는 보지 않습니다.
 - Lambda와 ECS 연결은 AWS Config가 켜진 리전에서만 나옵니다.

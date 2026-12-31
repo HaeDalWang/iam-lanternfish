@@ -174,16 +174,30 @@ const details = (action) => cached(action, async () => {
   const [s, n] = action.split(':')
   const d = await iamActionDetails(s, n).catch(() => null)
   if (!d) return null
-  const arns = await Promise.all(d.resourceTypes.map(async (t) =>
-    (await iamResourceTypeDetails(s, t.name).catch(() => null))?.arn.replace(/\$\{[^}]*\}/g, '*') ?? '*'))
-  return { level: d.accessLevel, arns }
+  const templates = await Promise.all(d.resourceTypes.map(async (t) => (await iamResourceTypeDetails(s, t.name).catch(() => null))?.arn ?? '*'))
+  return { level: d.accessLevel, templates, arns: templates.map((t) => t.replace(/\$\{[^}]*\}/g, '*')) }
 })
+/** ARN을 콜론 6칸으로 나눈다. 와일드카드는 칸을 넘지 않고, 모자란 칸은 AWS가 *로 채운다. */
+const fields = (arn) => {
+  const f = arn === '*' ? [] : arn.split(':')
+  return [0, 1, 2, 3, 4, 5].map((i) => i === 5 && f.length > 5 ? f.slice(5).join(':') : f[i] ?? '*')
+}
+const arnOverlap = (a, b) => { const y = fields(b); return fields(a).every((x, i) => overlap(x, y[i])) }
 /** 정책에 적혀 있어도 그 작업이 쓸 수 없는 리소스면 권한이 아니다 */
-const usable = (d, r) => /^\*+$/.test(r) || !d || d.arns.some((a) => {
-  const [x, y] = [r.split(':'), a.split(':')]
-  if (x.length < 6 || y.length < 6) return overlap(r, a)
-  return overlap(x.slice(5).join(':'), y.slice(5).join(':')) && [0, 1, 2, 3, 4].every((i) => overlap(x[i], y[i]))
-})
+const usable = (d, r) => /^\*+$/.test(r) || !d || d.arns.some((a) => arnOverlap(r, a))
+// 어떤 정책에도 적혀 있지 않을 이름. 이 이름까지 허용하면 그 종류를 전부 허용한 것이다.
+const ANY_NAME = '\u0001'.repeat(64)
+/**
+ * pattern이 그 계정에 있는 이 종류의 리소스를 전부 가리키는가.
+ * 리전 하나의 전부도 전부로 본다. 제외 목록과 Deny를 볼 때(strict)는 모든 리전이어야 한다.
+ */
+function coversAll(pattern, template, principal, strict) {
+  if (/^\*+$/.test(pattern)) return true
+  if (template === '*') return false
+  const [, partition, , , account] = principal.split(':')
+  const known = { Partition: partition, Account: account, ...(!strict && { Region: fields(pattern)[3].replaceAll('*', ANY_NAME) }) }
+  return arnOverlap(pattern, template.replace(/\$\{([^}]*)\}/g, (_, k) => known[k] ?? ANY_NAME))
+}
 const allActions = new Map()
 for (const s of await iamServiceKeys()) for (const n of await iamActionsForService(s)) {
   const key = `${s}|${(await details(`${s}:${n}`))?.level}`
@@ -213,30 +227,61 @@ function passedTo(condition, service) {
   return rest ? 'cond' : 'yes'
 }
 
+/** 조건부 Deny나 값을 모르는 정책 변수 때문에 되는지 확신할 수 없는 권한에 붙이는 조건 */
+const UNSURE = { Unknown: { 'policy-variable-or-deny': [] } }
 async function permissions(arn) {
   const policy = await principalCan(client, { principal: arn })
   const groups = new Map()
-  const anywhere = new Set()
+  const scoped = new Map() // 작업 → 그 작업이 든 묶음
+  const anywhere = new Set() // 대상 제한 없이, 조건도 없이 허용된 작업
+  const maybe = new Map() // 대상 제한은 없지만 조건이 붙은 작업 → 조건
+  const denies = list(policy.Statement).filter((s) => s.Effect === 'Deny')
+  // 대부분의 Role에는 Deny가 없거나 몇 개뿐이다. 작업마다 모두 훑지 않게 작업별로 모아 둔다.
+  const deniesOf = Object.groupBy(denies.flatMap((s) => list(s.Action).map((a) => [a, s])), ([a]) => a)
+  const whole = (d, st, strict) => (d?.templates.length ? d.templates : ['*']).filter((t) => st.NotResource
+    ? !list(st.NotResource).some((r) => coversAll(r, t, arn, !strict)) : list(st.Resource).some((r) => coversAll(r, t, arn, strict)))
   for (const st of list(policy.Statement)) {
     if (st.Effect !== 'Allow') continue
     const condition = conditionOf(st)
     const conditional = !!condition
     for (const action of list(st.Action)) {
       const d = await details(action)
-      const on = st.NotResource ? ['(제외 목록 외 전부)'] : list(st.Resource).filter((r) => usable(d, r))
-      if (!on.length) continue
-      if (!conditional && on.includes('*')) anywhere.add(action.toLowerCase())
+      const on = st.NotResource ?? list(st.Resource).filter((r) => usable(d, r))
+      const all = whole(d, st)
+      if (!list(on).length || (st.NotResource && !all.length)) continue
+      const denied = list(deniesOf[action]).filter(([, s]) => !conditionOf(s)).flatMap(([, s]) => whole(d, s, true))
+      if (all.some((t) => !denied.includes(t))) conditional ? maybe.set(action, condition) : anywhere.add(action)
       const service = action.split(':')[0]
       const level = d?.level ?? 'Unknown'
-      const key = JSON.stringify([service, level, on, condition])
-      if (!groups.has(key)) groups.set(key, { service, level, resources: on, conditional, condition, actions: [] })
-      groups.get(key).actions.push(action.split(':')[1])
+      const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
+      if (!groups.has(same)) groups.set(same, { service, level, resources: list(on), except: !!st.NotResource, conditional, condition, actions: [] })
+      groups.get(same).actions.push(action.split(':')[1])
+      scoped.set(action, [...list(scoped.get(action)), groups.get(same)])
     }
   }
+  const name = arn.split('/').at(-1)
+  // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
+  const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
+  /** 이 대상에 닿는가: true | 'cond'(모르는 변수가 있음) | false */
+  const reaches = (r, target) => {
+    const bound = bind(r)
+    return arnOverlap(bound, target) || (arnOverlap(bound.replace(/\$\{[^}]*\}/g, '*'), target) && 'cond')
+  }
+  const applies = (resources, except, target) => {
+    const hits = resources.map((r) => reaches(r, target))
+    const hit = hits.includes(true) ? true : hits.includes('cond') ? 'cond' : false
+    return except ? (hit === 'cond' ? 'cond' : !hit) : hit
+  }
+  const scopes = (action) => list(scoped.get(action))
+  /** 이 작업을 (그 대상에) 할 수 있으면 붙은 조건 목록, 없으면 null */
   const allows = (action, target) => {
-    const [service, name] = action.split(':')
-    const hit = [...groups.values()].filter((c) => c.service === service && c.actions.includes(name) && (!target || c.resources.some((r) => overlap(r, target))))
-    return hit.length ? hit.map((c) => c.condition) : null
+    const mine = scopes(action)
+    if (!target) return mine.length ? mine.map((c) => c.condition) : null
+    const hit = mine.map((c) => ({ c, on: applies(c.resources, c.except, target) })).filter((x) => x.on)
+    if (!hit.length) return null
+    const against = list(deniesOf[action]).map(([, s]) => ({ s, on: applies(list(s.NotResource ?? s.Resource), !!s.NotResource, target) })).filter((x) => x.on)
+    if (against.some((x) => x.on === true && !conditionOf(x.s))) return null
+    return hit.map(({ c, on }) => c.condition ?? (on === 'cond' || against.length ? UNSURE : undefined))
   }
   const pass = Object.entries(RUNS).flatMap(([service, needs]) => needs.every((a) => allows(a)) ? [service] : [])
   const passTo = (role) => pass.filter((service) => role.trusts.some((t) => t.kind === 'Service' && t.who === service))
@@ -246,15 +291,25 @@ async function permissions(arn) {
   const can = [...groups.values()].map(({ condition, ...c }) => ({ ...c }))
   for (const c of can) if (c.actions.length === allActions.get(`${c.service}|${c.level}`)) c.actions = ['*']
   const broad = anywhere.size > total * 0.9
-  return { can, passTo, anywhere, broad, admin: broad && anywhere.has('iam:attachrolepolicy'), denies: list(policy.Statement).filter((s) => s.Effect === 'Deny') }
+  const admin = broad && anywhere.has('iam:AttachRolePolicy')
+  // 조건이 맞을 때만 관리자이거나, 조건이 맞을 때만 IAM을 마음대로 바꿀 수 있다
+  const some = new Set([...anywhere, ...maybe.keys()])
+  const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
+  const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
+    ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
+  return { can, passTo, allows, scopes, anywhere, broad, admin, ifCondition, denies }
 }
 
-const ESCALATE = ['iam:attachrolepolicy', 'iam:attachuserpolicy', 'iam:putrolepolicy', 'iam:putuserpolicy', 'iam:createpolicyversion', 'iam:updateassumerolepolicy', 'iam:addusertogroup', 'iam:createaccesskey']
-const SECRETS = ['secretsmanager:getsecretvalue', 'ssm:getparameter', 'ssm:getparameters', 'ssm:getparametersbypath']
+// 대상 제한이 없으면 관리자가 될 수 있는 IAM 작업. pathfinding.cloud의 IAM 경로와 비교해 채웠다.
+const ESCALATE = ['iam:AttachRolePolicy', 'iam:AttachUserPolicy', 'iam:AttachGroupPolicy', 'iam:PutRolePolicy', 'iam:PutUserPolicy', 'iam:PutGroupPolicy',
+  'iam:CreatePolicyVersion', 'iam:SetDefaultPolicyVersion', 'iam:UpdateAssumeRolePolicy', 'iam:AddUserToGroup',
+  'iam:CreateAccessKey', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile']
+const SECRETS = ['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath']
 const powersOf = (p) => p.admin ? ['admin'] : [
   p.broad && 'broad',
   ESCALATE.some((a) => p.anywhere.has(a)) && 'escalate',
-  p.anywhere.has('iam:passrole') && 'passrole',
+  p.ifCondition && !ESCALATE.some((a) => p.anywhere.has(a)) && 'admin-cond',
+  p.anywhere.has('iam:PassRole') && 'passrole',
   SECRETS.some((a) => p.anywhere.has(a)) && 'secrets',
 ].filter(Boolean)
 
@@ -262,7 +317,10 @@ const { RULES, GROUPS } = JSON.parse(readFileSync(new URL('./rules.json', import
 const own = new Set(accounts.map((a) => a.id))
 const accountOf = (p) => /^\d{12}$/.test(p) ? p : p.split(':')[4]
 const principals = []
-const passTo = new Map()
+const perms = new Map()
+const raw = new Map() // 사용자·Role ARN → { x: 원본, groups: 속한 그룹, all: 그 계정의 그룹 전체 }
+const versions = new Map() // 고객 관리형 정책 ARN → 버전 수
+for (const g of read.filter(Boolean)) for (const p of g.Policies) versions.set(p.Arn, p.PolicyVersionList.length)
 for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g.RoleDetailList]) {
   const p = await permissions(x.Arn)
   const node = {
@@ -277,7 +335,8 @@ for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g
     for (const [kind, who] of st.Principal === '*' ? [['AWS', '*']] : Object.entries(st.Principal ?? {}))
       for (const w of list(who)) node.trusts.push({ kind, who: w, condition: conditionOf(st) })
   }
-  passTo.set(x.Arn, p.passTo)
+  perms.set(x.Arn, p)
+  raw.set(x.Arn, { x, groups: g.GroupDetailList.filter((y) => list(x.GroupList).includes(y.GroupName)), all: g.GroupDetailList })
   principals.push(node)
 }
 // 역할 → 역할: 신뢰 정책과 호출자 권한을 모두 따진다
@@ -290,20 +349,109 @@ for (const r of principals.filter((p) => p.trusts.some((t) => t.kind === 'AWS'))
 
 for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes('admin')))
   for (const r of principals.filter((r) => r.type === 'role' && r.account === p.account && r !== p))
-    for (const { service, conditional } of passTo.get(p.arn)(r)) hops.push({ how: 'pass', service, from: p.arn, to: r.arn, conditional })
+    for (const { service, conditional } of perms.get(p.arn).passTo(r)) hops.push({ how: 'pass', service, from: p.arn, to: r.arn, conditional })
 
-/** 관리자(또는 IAM을 마음대로 바꿀 수 있는 주체)까지 가장 짧은 경로 */
-const strongest = new Set(principals.filter((p) => p.powers.includes('admin') || p.powers.includes('escalate')).map((p) => p.arn))
-function pathToAdmin(start) {
+// ---------- 대상이 좁아도 관리자가 되는 길 ----------
+/** 들어가기만 하면 IAM을 마음대로 바꿀 수 있는 그룹인가. 구성원이 없는 그룹도 봐야 해서 정책 내용으로 판단한다. */
+const docs = new Map(read.filter(Boolean).flatMap((g) => g.Policies.map((p) => [p.Arn, p.PolicyVersionList.find((v) => v.IsDefaultVersion)?.Document])))
+const strongGroup = (group) => [...group.AttachedManagedPolicies.map((a) => docs.get(a.PolicyArn)), ...list(group.GroupPolicyList).map((p) => p.PolicyDocument)]
+  .some((d) => list(d?.Statement).some((st) => {
+    const names = (e) => list(st.Action ?? st.NotAction).some((a) => overlap(a.toLowerCase(), e.toLowerCase()))
+    return st.Effect === 'Allow' && (st.NotResource || list(st.Resource).some((r) => coversAll(r, 'arn:${Partition}:iam::${Account}:role/${Name}', group.Arn))) && ESCALATE.some((e) => names(e) === !!st.Action)
+  }))
+/** p가 to의 정책을 바꿀 수 있는 작업들: [작업, 조건부인가] */
+function changesTo(p, to) {
+  const { allows } = perms.get(p.arn)
+  const { x, groups, all } = raw.get(to.arn)
+  const found = []
+  const check = (actions, target, unsure) => { for (const a of actions) { const c = allows(a, target); if (c) found.push([a, unsure || c.every(Boolean)]) } }
+  check(to.type === 'role' ? ['iam:AttachRolePolicy', 'iam:PutRolePolicy'] : ['iam:AttachUserPolicy', 'iam:PutUserPolicy'], to.arn)
+  for (const g of groups) check(['iam:AttachGroupPolicy', 'iam:PutGroupPolicy'], g.Arn)
+  for (const a of [x, ...groups].flatMap((y) => y.AttachedManagedPolicies.map((m) => m.PolicyArn)).filter((a) => !a.includes('::aws:policy/'))) {
+    check(['iam:CreatePolicyVersion'], a)
+    if (versions.get(a) > 1) check(['iam:SetDefaultPolicyVersion'], a, true) // 옛 버전의 권한이 더 강할 때만 뜻이 있다
+  }
+  if (to.type === 'user') for (const g of all) if (strongGroup(g) || allows('iam:AttachGroupPolicy', g.Arn) || allows('iam:PutGroupPolicy', g.Arn)) check(['iam:AddUserToGroup'], g.Arn)
+  return found.sort((a, b) => a[1] - b[1])[0]
+}
+/** 새 Role이나 사용자를 만들어 관리자로 쓸 수 있는가: [작업, 조건부인가] */
+function createsAdmin(p) {
+  const { scopes } = perms.get(p.arn)
+  // 이미 있는 이름 하나만 가리키면 새로 만들 수 없다
+  const fresh = (c, d) => c.except || d.except || c.resources.some((a) => d.resources.some((b) => arnOverlap(a, b) && !raw.has(a) && !raw.has(b)))
+  const found = []
+  for (const [make, ...needs] of [
+    ['iam:CreateRole', ['iam:AttachRolePolicy', 'iam:PutRolePolicy']],
+    ['iam:CreateUser', ['iam:AttachUserPolicy', 'iam:PutUserPolicy'], ['iam:CreateAccessKey', 'iam:CreateLoginProfile']],
+  ]) for (const c of scopes(make)) {
+    const each = needs.map((actions) => actions.flatMap(scopes).filter((d) => fresh(c, d)))
+    if (each.every((ds) => ds.length)) found.push([make, c.conditional || each.some((ds) => ds.every((d) => d.conditional))])
+  }
+  return found.sort((a, b) => a[1] - b[1])[0]
+}
+// 대상이 좁은 IAM 변경 권한이 있는 주체만 본다. 대상 제한이 없으면 이미 'IAM 정책 무제한 변경'이다.
+const strongest = new Map() // 관리자이거나 관리자가 될 수 있는 주체 → 조건부인가
+for (const p of principals) if (['admin', 'escalate'].some((w) => p.powers.includes(w))) strongest.set(p.arn, false)
+const edits = [] // { from, to, action, conditional }: from이 to의 정책을 바꿔 권한을 올릴 수 있다
+for (const p of principals.filter((p) => !p.serviceLinked && !strongest.has(p.arn) && ESCALATE.some((a) => perms.get(p.arn).scopes(a).length))) {
+  const { allows } = perms.get(p.arn)
+  for (const to of principals.filter((to) => to.account === p.account && !to.serviceLinked)) {
+    const edit = changesTo(p, to)
+    if (edit) edits.push({ from: p.arn, to: to.arn, action: edit[0], conditional: edit[1] })
+    if (to === p) continue
+    // 신뢰 정책을 바꾸거나 새 키·비밀번호를 만들면 그 주체가 된다. 비밀번호는 이미 있는지 모르므로 조건부로 본다.
+    const take = (to.type === 'role' ? ['iam:UpdateAssumeRolePolicy'] : ['iam:CreateAccessKey', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile'])
+      .map((action) => ({ action, conditions: allows(action, to.arn) })).filter((t) => t.conditions)
+      .map((t) => ({ action: t.action, conditional: t.action.endsWith('LoginProfile') || t.conditions.every(Boolean) })).sort((a, b) => a.conditional - b.conditional)[0]
+    if (take) hops.push({ how: 'iam', action: take.action, from: p.arn, to: to.arn, conditional: take.conditional })
+  }
+}
+const hopsFrom = Object.groupBy(hops, (h) => h.from)
+/** 이어진 연결을 따라 넘어갈 수 있는 주체 전부 */
+function reachable(start, allowConditional) {
+  const seen = new Set([start])
+  for (const arn of seen) for (const h of list(hopsFrom[arn])) if (allowConditional || !h.conditional) seen.add(h.to)
+  return seen
+}
+const raised = {} // ARN → 근거
+const shortName = (arn) => arn.split('/').at(-1)
+function raise(p, evidence, isConditional) {
+  raised[p.arn] = evidence
+  strongest.set(p.arn, isConditional)
+  p.powers = [...p.powers.filter((w) => w !== 'admin-cond'), isConditional ? 'admin-cond' : 'raise']
+}
+/** p가 넘어갈 수 있는 주체들끼리 정책을 바꿔 줄 수 있는 관계 하나. 자기가 직접 바꾸는 것부터. */
+function editWithin(p, allowConditional) {
+  if (!edits.length) return
+  const mine = reachable(p.arn, allowConditional)
+  const first = (e) => (e.from === p.arn ? 0 : 2) + (e.to === p.arn ? 0 : 1)
+  return edits.filter((e) => mine.has(e.from) && mine.has(e.to) && (allowConditional || !e.conditional)).sort((a, b) => first(a) - first(b))[0]
+}
+const undecided = () => principals.filter((p) => !strongest.has(p.arn) && !p.serviceLinked)
+const editText = (p, e) => `${e.from === p.arn ? '' : `${shortName(e.from)}로 `}${e.action}: ${e.to === p.arn ? '자기 자신' : shortName(e.to)}`
+for (const p of undecided()) {
+  const made = createsAdmin(p)
+  const { ifCondition } = perms.get(p.arn)
   for (const allowConditional of [false, true]) {
+    const edit = editWithin(p, allowConditional)
+    if (allowConditional && ifCondition) raise(p, `조건: ${ifCondition.join(', ')}`, true)
+    else if (edit?.from === p.arn) raise(p, editText(p, edit), allowConditional)
+    else if (made?.[1] === allowConditional) raise(p, `${made[0]}: 새로 만들어 관리자 정책을 붙임`, allowConditional)
+    else continue
+    break
+  }
+}
+/** 관리자(또는 관리자가 될 수 있는 주체)까지 가장 짧은 경로 */
+function pathToAdmin(start, orConditional = true) {
+  for (const allowConditional of orConditional ? [false, true] : [false]) {
     const seen = new Set([start])
     let paths = [[]]
     while (paths.length) {
       const next = []
-      for (const path of paths) for (const h of hops) {
-        if (h.from !== (path.at(-1)?.to ?? start) || seen.has(h.to) || (h.conditional && !allowConditional)) continue
+      for (const path of paths) for (const h of list(hopsFrom[path.at(-1)?.to ?? start])) {
+        if (seen.has(h.to) || (h.conditional && !allowConditional)) continue
         seen.add(h.to)
-        if (strongest.has(h.to)) return [...path, h]
+        if (strongest.has(h.to) && (allowConditional || !strongest.get(h.to))) return [...path, h]
         next.push([...path, h])
       }
       paths = next
@@ -311,19 +459,29 @@ function pathToAdmin(start) {
   }
 }
 
+// 넘어간 Role 하나로 다른 하나를 바꾸는 길. 관리자까지 이어진 경로로는 나오지 않는다.
+for (const p of undecided().filter((p) => !pathToAdmin(p.arn))) {
+  const [edit, isConditional] = [false, true].map((c) => [editWithin(p, c), c]).find(([e]) => e) ?? []
+  if (edit) raise(p, editText(p, edit), isConditional)
+}
+
 const findings = []
 for (const p of principals) {
   if (p.serviceLinked && !unread.has(p.arn)) continue
   const add = (severity, rule, evidence, key = evidence) => findings.push({ id: `${rule}|${p.arn}|${key ?? ''}`, severity, rule, principal: p.arn, text: RULES[rule].title, evidence })
-  if (!strongest.has(p.arn)) p.path = pathToAdmin(p.arn)
+  // 조건이 맞을 때만 관리자인 주체는 조건 없이 가는 길이 있을 때만 경로를 보여 준다
+  if (strongest.get(p.arn) !== false) p.path = pathToAdmin(p.arn, !strongest.has(p.arn))
   const attached = compute.filter((c) => c.role === p.arn)
   const servers = attached.length ? `연결된 컴퓨트: ${attached.map((c) => c.name).join(', ')}` : undefined
   const outside = p.trusts.filter((t) => t.kind === 'AWS' && t.who !== '*' && !own.has(accountOf(t.who)))
-  const strong = p.path || ['admin', 'broad', 'escalate'].some((w) => p.powers.includes(w))
+  const strong = p.path || strongest.has(p.arn) || p.powers.includes('broad')
   const open = outside.some((t) => !t.condition) || p.trusts.some((t) => t.who === '*' && !t.condition)
   if (unread.has(p.arn)) add('높음', 'policy-unread', unread.get(p.arn))
-  for (const w of p.powers) add(w !== 'secrets' && (attached.length || open) ? '높음' : '중간', `power-${w}`, servers, '')
-  if (p.path) add(attached.length || open ? '높음' : '중간', 'path-admin', `${p.path.length}단계${p.path.some((h) => h.conditional) ? ', 조건이 맞을 때' : ''}`, '')
+  for (const w of p.powers) {
+    const cause = ['raise', 'admin-cond'].includes(w) ? raised[p.arn] : undefined
+    add(w !== 'secrets' && (attached.length || open) ? '높음' : '중간', `power-${w}`, [cause, servers].filter(Boolean).join(' · ') || undefined, '')
+  }
+  if (p.path) add(attached.length || open ? '높음' : '중간', 'path-admin', `${p.path.length}단계${p.path.some((h) => h.conditional) || strongest.get(p.path.at(-1).to) ? ', 조건이 맞을 때' : ''}`, '')
   for (const t of p.trusts) {
     if (t.who === '*') add(t.condition ? '중간' : '높음', 'trust-anyone', t.condition ? '조건 있음' : '조건 없음')
     else if (outside.includes(t)) add(!t.condition ? (strong ? '높음' : '중간') : strong ? '중간' : '낮음', t.condition ? 'trust-external-cond' : 'trust-external', t.who)
@@ -350,8 +508,8 @@ const changes = prev && {
 const limits = [
   'SCP·RCP는 반영하지 않음: 실제로는 막힌 권한이 가능하다고 나올 수 있음',
   '버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐',
-  '시크릿·IAM 변경·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈',
-  '관리자까지의 경로는 assume과 PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐',
+  '시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈',
+  '관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐',
   '최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈',
 ]
 const head = { generatedAt: new Date().toISOString(), accounts, regions, notRead, limits }

@@ -29,7 +29,7 @@ details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere
 .off:not(path){color:var(--dim);border-color:var(--line)}.off .c,.cr.off{background:var(--soft);color:var(--dim)}.n.out.off{background:var(--soft);color:var(--dim)}.sel{outline:2px solid var(--blu);outline-offset:-1px}
 .cr{display:flex;align-items:center;gap:14px;min-height:62px;border-radius:10px;padding:8px 16px;font-weight:600;background:var(--soft)}.cr b{font-size:24px;line-height:1}.cr.s0{background:var(--redf);color:var(--red)}.cr.s1{background:var(--ambf);color:var(--amb)}.cr.s2{min-height:40px;font-weight:400}.cr.s2 b{font-size:16px}.cr:hover{outline:1px solid var(--blu)}.cr.sel{outline:2px solid var(--blu)}
 /* 질문 */
-.qa{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);min-height:100%}.qs{border-right:1px solid var(--line);background:var(--pane);padding:16px}.q{display:block;width:100%;padding:14px 16px;border:1px solid transparent;border-radius:10px;margin-bottom:6px}.q b{display:block;font-size:15px;margin-bottom:6px}.q:hover{border-color:var(--edge)}.q[aria-current]{background:var(--bg);border-color:var(--blu)}
+.qa{display:grid;grid-template-columns:minmax(260px,380px) minmax(0,1fr);min-height:100%}.qs{border-right:1px solid var(--line);background:var(--pane);padding:16px}.q{display:block;width:100%;padding:14px 16px;border:1px solid transparent;border-radius:10px;margin-bottom:6px}.q b{display:block;font-size:15px;margin-bottom:6px}.q .c{white-space:normal}.q:hover{border-color:var(--edge)}.q[aria-current]{background:var(--bg);border-color:var(--blu)}
 .ans{padding:24px 32px 40px}.lane{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:14px 0;border-bottom:1px solid var(--line)}.hop{display:flex;align-items:center;gap:10px;min-width:0}.node{border:1px solid var(--edge);border-radius:8px;background:var(--bg);padding:8px 14px;font-weight:600;max-width:320px;overflow-wrap:anywhere}button.node:hover{border-color:var(--blu)}.node small{display:block;font-weight:400;font-size:12.5px;color:var(--dim)}.node.s0{border-color:var(--red);background:var(--redf)}.node.s1{background:var(--ambf);border-color:transparent;color:var(--amb)}.node.s1 small{color:inherit}
 .ar{min-width:92px;text-align:center;font-size:12.5px;color:var(--dim)}.ar svg{display:block;margin:2px auto 0;fill:none;stroke:currentColor;stroke-width:1.5}.ar path{stroke:currentColor;stroke-width:1.5}.nodes{display:flex;flex-wrap:wrap;gap:10px}
 /* 표 */
@@ -73,8 +73,11 @@ const fresh=new Set(D.changes?.added)
 const servers=(arn)=>D.compute.filter(c=>c.role===arn)
 const callers=(arn)=>[...new Set(D.hops.filter(h=>h.how==='assume'&&h.to===arn).map(h=>h.from))]
 const lastUsed=(p)=>p.type==='user'?'':p.lastUsed?.slice(0,10)??'사용 기록 없음'
-const HOT=['policy-unread','power-admin','power-escalate','power-broad','path-admin','trust-anyone','trust-external','trust-github']
-const chip=(f)=>el('span',`c s${['power-admin','power-broad','power-escalate','path-admin','policy-unread'].includes(f.rule)?0:SEV[f.severity]}`,tag(f))
+const RED=['policy-unread','power-admin','power-escalate','power-raise','power-broad','path-admin']
+const HOT=[...RED,'power-admin-cond','trust-anyone','trust-external','trust-github']
+const ADMIN=['power-admin','power-raise','power-escalate','power-admin-cond']
+const via=(h)=>h.how==='assume'?'assume':h.how==='iam'?h.action:`${svc(h.service)}에 PassRole`
+const chip=(f)=>el('span',`c s${RED.includes(f.rule)?0:SEV[f.severity]}`,tag(f))
 const chips=(arn,rules)=>rules.map(r=>has(arn,r)).filter(Boolean).map(chip)
 
 // ---------- 상태: 주소(#)에 담아 브라우저 뒤로 가기와 같은 길을 쓴다 ----------
@@ -127,7 +130,7 @@ function mapView(main){
   const role=byArn[S.pick]?S.pick:D.compute.find(c=>c.id===S.pick)?.role,way=byArn[role]?.path?[role,...byArn[role].path.map(h=>h.to)]:[]
   const near=new Set([S.pick,role,...way])
   if(S.pick)for(const[a,b]of edges){if(a===S.pick||a===role)near.add(b);if(b===S.pick||b===role)near.add(a)}
-  if(way.length)for(const r of['power-admin','power-escalate'])if(has(way.at(-1),r))near.add(r)
+  if(way.length)for(const r of ADMIN)if(has(way.at(-1),r))near.add(r)
   const state=(id)=>S.pick&&S.pick!=='notread'?id===S.pick?' sel':near.has(id)?'':' off':''
   const mid=list().filter(match).sort(order),shown=new Set()
   RANK.forEach((t,i)=>{
@@ -147,7 +150,7 @@ function mapView(main){
     for(const[id,e]of rows){if(!on){box[id]=h;continue}const b=button(`n${e.out?' out':''}${state(id)}`,id,el('span','',e.label));b.title=e.label;L.append(box[id]=b)}
   }
   R.append(el('div','head','왜 위험한가'))
-  for(const r of RULES.filter(count).sort((a,b)=>worst(a)-worst(b)))R.append(box[r]=button(`cr s${HOT.slice(0,5).includes(r)?0:worst(r)}${state(r)}`,r,el('b','',count(r)),el('span','',D.rules[r].title)))
+  for(const r of RULES.filter(count).sort((a,b)=>worst(a)-worst(b)))R.append(box[r]=button(`cr s${RED.includes(r)?0:worst(r)}${state(r)}`,r,el('b','',count(r)),el('span','',D.rules[r].title)))
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');cols.append(svg,L,M,R);main.append(cols)
   const o=cols.getBoundingClientRect(),done=new Set(),late=[]
   const at=(e)=>{const r=e.getBoundingClientRect();return{l:r.left-o.left,r:r.right-o.left,y:r.top+r.height/2-o.top}}
@@ -168,17 +171,17 @@ function mapView(main){
 // ---------- 질문 ----------
 const arrow=(text)=>{const d=el('div','ar',text);d.insertAdjacentHTML('beforeend','<svg width="84" height="10" viewBox="0 0 84 10" aria-hidden="true"><path d="M0 5h82M77 1l5 4-5 4"/></svg>');return d}
 const node=(arn,sub,cls)=>button(`node ${cls??''}${arn===S.pick?' sel':''}`,arn,name(arn),el('small','',sub??[many&&acct(byArn[arn].account),kind(byArn[arn]),lastUsed(byArn[arn])&&`최종 사용 ${lastUsed(byArn[arn])}`.replace('최종 사용 사용','사용')].filter(Boolean).join(', ')))
-const lane=(p)=>el('div','lane',null,node(p.arn),p.path.map((h,i)=>el('div','hop',null,arrow(h.how==='assume'?'assume':`${svc(h.service)}에 PassRole`),node(h.to,i===p.path.length-1?'관리자 권한 획득':undefined,i===p.path.length-1?'s0':''))),p.path.some(h=>h.conditional)&&el('span','c','조건이 맞을 때만'))
+const lane=(p)=>el('div','lane',null,node(p.arn),p.path.map((h,i)=>el('div','hop',null,arrow(via(h)),node(h.to,i===p.path.length-1?'관리자 권한 획득':undefined,i===p.path.length-1?'s0':''))),p.path.some(h=>h.conditional)&&el('span','c','조건이 맞을 때만'))
 const part=(title,kids,n=kids.length)=>kids.length?[el('h3','',`${title} (${n})`),kids]:[]
 const pickOf=(ps,r)=>ps.filter(p=>has(p.arn,r))
 const idp=(ps)=>ps.filter(p=>p.trusts.some(t=>t.kind==='Federated'))
 const ASK={
-  admin:{q:'누가 관리자 권한을 쓸 수 있나?',rules:['power-admin','path-admin','power-broad','power-escalate'],
-    a:(p)=>`관리자 ${pickOf(p,'power-admin').length}개, 권한 상승으로 가능 ${pickOf(p,'path-admin').length}개`,
-    body:(p)=>[...part('권한 상승으로 관리자 가능',pickOf(p,'path-admin').map(lane)),...[['power-admin','관리자 권한 보유'],['power-escalate','IAM 정책 무제한 변경'],['power-broad','IAM 제외 거의 모든 권한']].flatMap(([r,t])=>{const n=pickOf(p,r).map(x=>node(x.arn,undefined,'s0'));return n.length?[el('h3','',`${t} (${n.length})`),el('div','nodes',null,n)]:[]})]},
+  admin:{q:'누가 관리자 권한을 쓸 수 있나?',rules:['power-admin','path-admin','power-raise','power-admin-cond','power-broad','power-escalate'],
+    a:(p)=>{const up=p.filter(x=>['path-admin','power-raise','power-escalate'].some(r=>has(x.arn,r))).length,c=pickOf(p,'power-admin-cond').length;return`관리자 ${pickOf(p,'power-admin').length}개, 권한 상승으로 가능 ${up}개${c?`, 조건이 맞을 때 ${c}개`:''}`},
+    body:(p)=>[...part('권한 상승으로 관리자 가능',pickOf(p,'path-admin').map(lane)),...[['power-admin','관리자 권한 보유'],['power-raise',D.rules['power-raise'].title],['power-escalate','IAM 정책 무제한 변경'],['power-admin-cond',D.rules['power-admin-cond'].title],['power-broad','IAM 제외 거의 모든 권한']].flatMap(([r,t])=>{const n=pickOf(p,r).map(x=>node(x.arn,/raise|cond/.test(r)?has(x.arn,r).evidence:undefined,r==='power-admin-cond'?'s1':'s0'));return n.length?[el('h3','',`${t} (${n.length})`),el('div','nodes',null,n)]:[]})]},
   outside:{q:'계정 외부에서 누가 들어올 수 있나?',rules:['trust-anyone','trust-external','trust-github','trust-external-cond'],
     a:(p)=>{const c=pickOf(p,'trust-external-cond').length;return`조건 없이 assume 가능한 Role ${p.filter(x=>['trust-anyone','trust-external','trust-github'].some(r=>has(x.arn,r))).length}개${c?`, 조건부 ${c}개`:''}${idp(p).length?`, 외부 IdP ${idp(p).length}개`:''}`},
-    body:(p)=>[...ASK.outside.rules.flatMap(r=>part(D.rules[r].title,p.flatMap(x=>(of[x.arn]??[]).filter(f=>f.rule===r).map(f=>el('div','lane',null,el('div',`node ${r==='trust-external-cond'?'':'s1'}`,f.evidence.startsWith('arn')?f.evidence.split(':')[4]:f.evidence,el('small','',f.evidence.startsWith('arn')?(f.evidence.endsWith(':root')?'계정 전체':f.evidence.split(':').at(-1)):'')),arrow('assume'),node(x.arn),chips(x.arn,['power-admin','power-broad','path-admin','power-secrets'])))),pickOf(p,r).length)),...part('외부 IdP(OIDC·SAML)로 assume 가능한 Role',idp(p).flatMap(x=>x.trusts.filter(t=>t.kind==='Federated').map(t=>el('div','lane',null,el('div','node',t.who.split('/').slice(1).join('/')||t.who,el('small','',t.condition?'조건 있음':'조건 없음')),arrow('assume'),node(x.arn),chips(x.arn,['power-admin','power-broad','path-admin','power-secrets'])))),idp(p).length)]},
+    body:(p)=>[...ASK.outside.rules.flatMap(r=>part(D.rules[r].title,p.flatMap(x=>(of[x.arn]??[]).filter(f=>f.rule===r).map(f=>el('div','lane',null,el('div',`node ${r==='trust-external-cond'?'':'s1'}`,f.evidence.startsWith('arn')?f.evidence.split(':')[4]:f.evidence,el('small','',f.evidence.startsWith('arn')?(f.evidence.endsWith(':root')?'계정 전체':f.evidence.split(':').at(-1)):'')),arrow('assume'),node(x.arn),chips(x.arn,[...ADMIN,'power-broad','path-admin','power-secrets'])))),pickOf(p,r).length)),...part('외부 IdP(OIDC·SAML)로 assume 가능한 Role',idp(p).flatMap(x=>x.trusts.filter(t=>t.kind==='Federated').map(t=>el('div','lane',null,el('div','node',t.who.split('/').slice(1).join('/')||t.who,el('small','',t.condition?'조건 있음':'조건 없음')),arrow('assume'),node(x.arn),chips(x.arn,[...ADMIN,'power-broad','path-admin','power-secrets'])))),idp(p).length)]},
   secrets:{q:'시크릿·SSM 파라미터를 전부 조회할 수 있는 주체는?',rules:['power-secrets'],
     a:(p)=>{const s=pickOf(p,'power-secrets'),n=s.filter(x=>servers(x.arn).length).length;return`${s.length}개${n?`, 그중 ${n}개는 컴퓨트에 연결됨`:''}`},
     body:(p)=>{const s=pickOf(p,'power-secrets'),on=s.filter(x=>servers(x.arn).length),off=s.filter(x=>!servers(x.arn).length)
@@ -194,7 +197,7 @@ const changes=()=>{const c=D.changes,mine=(f)=>!account||f.principal.split(':')[
 function askView(main){
   const p=list().filter(match).sort(order),cur=ASK[S.ask]?S.ask:'admin',a=ASK[cur],body=a.body(p).flat().filter(Boolean)
   main.append(el('div','qa',null,el('div','qs',null,Object.entries(ASK).map(([k,x])=>{
-    const w=Math.min(3,...x.rules.filter(r=>pickOf(p,r).length).map(r=>HOT.slice(0,5).includes(r)?0:worst(r))),b=el('button','q',null,el('b','',x.q),el('span',`c s${w}`,x.a(p)));b.dataset.id='q:'+k;b.onclick=()=>go({ask:k,pick:null});if(k===cur)b.setAttribute('aria-current','true');return b})),
+    const w=Math.min(3,...x.rules.filter(r=>pickOf(p,r).length).map(r=>RED.includes(r)?0:worst(r))),b=el('button','q',null,el('b','',x.q),el('span',`c s${w}`,x.a(p)));b.dataset.id='q:'+k;b.onclick=()=>go({ask:k,pick:null});if(k===cur)b.setAttribute('aria-current','true');return b})),
   el('div','ans',null,el('h2','',a.q),...(body.length?body:[el('p','dim',cur==='change'?'':query()?'찾는 이름 중에는 없습니다.':'해당하는 사용자·Role이 없습니다.')]))))
 }
 
@@ -207,7 +210,7 @@ function tableView(main){
     for(const x of rows){
       if(!on&&x.arn!==S.pick)continue
       const b=button('nm',x.arn,name(x.arn));b.title=x.name;if(x.arn===S.pick)b.setAttribute('aria-pressed','true')
-      const path=has(x.arn,'path-admin'),tr=el('tr',`r${x.arn===S.pick?' on':''}`,null,[many&&el('td','dim',acct(x.account)),el('td','',null,b,el('span','dim',` ${kind(x)}`)),el('td','',null,chips(x.arn,['policy-unread','power-admin','power-escalate','power-broad','power-passrole','power-secrets'])),el('td','',null,path&&el('span','c s0',path.evidence)),el('td','',null,[['trust-anyone','누구나'],['trust-external','조건 없음'],['trust-github','모든 GitHub 저장소'],['trust-external-cond','조건부']].filter(([r])=>has(x.arn,r)).map(([r,t])=>el('span',`c s${SEV[has(x.arn,r).severity]}`,t))),el('td','',callers(x.arn).length||''),el('td','',servers(x.arn).map(c=>c.name.replace(/ \(i-\w+\)$/,'')).join(', ')),el('td','dim',lastUsed(x))])
+      const path=has(x.arn,'path-admin'),tr=el('tr',`r${x.arn===S.pick?' on':''}`,null,[many&&el('td','dim',acct(x.account)),el('td','',null,b,el('span','dim',` ${kind(x)}`)),el('td','',null,chips(x.arn,['policy-unread',...ADMIN,'power-broad','power-passrole','power-secrets'])),el('td','',null,path&&el('span','c s0',path.evidence)),el('td','',null,[['trust-anyone','누구나'],['trust-external','조건 없음'],['trust-github','모든 GitHub 저장소'],['trust-external-cond','조건부']].filter(([r])=>has(x.arn,r)).map(([r,t])=>el('span',`c s${SEV[has(x.arn,r).severity]}`,t))),el('td','',callers(x.arn).length||''),el('td','',servers(x.arn).map(c=>c.name.replace(/ \(i-\w+\)$/,'')).join(', ')),el('td','dim',lastUsed(x))])
       tr.onclick=(e)=>{if(!e.target.closest('button'))choose(x.arn)};body.append(tr)
     }
   })
@@ -228,7 +231,7 @@ function home(side){
   side.append(el('h3','','이 점검이 다루지 않는 것'),el('ul','dim',null,D.limits.map(l=>el('li','',l))))
 }
 function steps(side,p){
-  if(p.path)side.append(el('h3','','관리자 권한 상승 경로'),el('ol','',null,el('li','',name(p.arn)),p.path.map((h,i)=>el('li','',null,link(h.to,h.how==='assume'?`assume: ${name(h.to)}`:`${svc(h.service)}에 PassRole: ${name(h.to)}`,h.conditional?'조건이 맞을 때만':i===p.path.length-1?'여기서 관리자 권한을 얻음':'')))))
+  if(p.path)side.append(el('h3','','관리자 권한 상승 경로'),el('ol','',null,el('li','',name(p.arn)),p.path.map((h,i)=>el('li','',null,link(h.to,`${via(h)}: ${name(h.to)}`,h.conditional?'조건이 맞을 때만':i===p.path.length-1?'여기서 관리자 권한을 얻음':'')))))
 }
 function perms(side,p){
   side.append(el('h3','','수행 가능한 작업'))
@@ -237,7 +240,7 @@ function perms(side,p){
   const at=(cs)=>Math.min(...cs.map(c=>Object.keys(LEVEL).indexOf(c.level)))
   const rows=Object.entries(Object.groupBy(p.can,c=>c.service)).sort((a,b)=>at(a[1])-at(b[1])||a[0].localeCompare(b[0])).map(([s,cs])=>{
     const d=el('details','',null,el('summary','',`${s}: ${Object.keys(LEVEL).filter(l=>cs.some(c=>c.level===l)).map(l=>LEVEL[l]).join(', ')}`))
-    d.ontoggle=()=>{if(d.childElementCount>1)return;for(const c of cs)d.append(el('ul','',null,el('li','',`${LEVEL[c.level]??c.level}${c.conditional?' (조건이 맞을 때만)':''}: ${c.actions[0]==='*'?'전부':c.actions.join(', ')}`,el('div','dim',`대상: ${c.resources.map(r=>r==='*'?'전체':r).join(', ')}`))))}
+    d.ontoggle=()=>{if(d.childElementCount>1)return;for(const c of cs)d.append(el('ul','',null,el('li','',`${LEVEL[c.level]??c.level}${c.conditional?' (조건이 맞을 때만)':''}: ${c.actions[0]==='*'?'전부':c.actions.join(', ')}`,el('div','dim',`대상: ${c.except?`${c.resources.join(', ')} 제외 전부`:c.resources.map(r=>r==='*'?'전체':r).join(', ')}`))))}
     return d})
   side.append(...rows.slice(0,6));if(rows.length>6)side.append(el('details','',null,el('summary','',`나머지 서비스 ${rows.length-6}개`),rows.slice(6)))
   if(p.denies.length)side.append(el('details','',null,el('summary','',`명시적 Deny (${p.denies.length})`),el('code','',JSON.stringify(p.denies))))
@@ -256,6 +259,7 @@ function detail(side,p){
   const fold=(title,arns)=>{const rows=people(arns);if(rows.length)side.append(el('details','',null,el('summary','',`${title} (${rows.length})`),rows))}
   fold('이 Role을 assume할 수 있는 주체',callers(p.arn))
   fold('assume할 수 있는 다른 Role',D.hops.filter(h=>h.how==='assume'&&h.from===p.arn).map(h=>h.to))
+  fold('IAM 변경으로 넘어갈 수 있는 사용자·Role',D.hops.filter(h=>h.how==='iam'&&h.from===p.arn).map(h=>h.to))
   fold('AWS 서비스에 PassRole할 수 있는 Role',D.hops.filter(h=>h.how==='pass'&&h.from===p.arn).map(h=>h.to))
   if(p.trusts.length)side.append(el('details','',null,el('summary','',`신뢰 정책 (${p.trusts.length})`),p.trusts.map(t=>el('div','why',t.who,t.condition&&el('div','dim',`조건 ${JSON.stringify(t.condition)}`)))))
   side.append(el('details','',null,el('summary','',`붙은 정책 (${p.policies.length})`),p.policies.map(x=>el('div','why',x))))

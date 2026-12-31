@@ -49,7 +49,7 @@ The output has 3 views. All three share the same selection.
 </picture>
 
 - Instead of checking raw policy text, it evaluates effectively allowed actions by accounting for wildcards, Deny, and permission boundaries. It uses open-source `iam-lens` for evaluation.
-- Chains assume and PassRole to show step-by-step paths to admin. It also connects cross-account paths and Roles attached to EC2, Lambda, and ECS.
+- Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, and ECS.
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
 - Unreadable data is never hidden; it is listed as failed to read ("조회 실패"). If policy content cannot be read, the Role is raised at the highest severity.
 
@@ -67,11 +67,14 @@ The output has 3 views. All three share the same selection.
 
 After the fix, a separate sample of 479 cases had 0 false "not allowed" results and 1 false "allowed" result. Conditional permissions are not judged as allowed or denied; they are labeled as conditional.
 
+These numbers only measure whether each single action is allowed. They do not measure risk ratings such as "can become admin". Those are checked only by tests on made-up data.
+
 ## What it does not do yet
 
 - Does not account for SCPs or RCPs. Permissions blocked by them may still appear as allowed.
 - Does not account for resource policies such as those on buckets or KMS keys. Access allowed only through resource policies is omitted.
-- Privilege escalation detection only finds assume and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
+- Privilege escalation detection only finds assume, 13 IAM change actions plus creating a new user or Role, and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
+- Does not find paths that become admin by removing a permission boundary or a Deny.
 - Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
 - Does not check access key age.
 - Lambda and ECS connections only appear in regions where AWS Config is enabled.
