@@ -4,18 +4,22 @@ import { simulate } from './simulate.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name) => args[args.indexOf(name) + 1]
-const account = accounts(process.env.DEMO_STEP)[opt('--profile')]
+// 이름이 -again으로 끝나는 프로필은 같은 계정을 가리킨다
+const name = opt('--profile').replace(/-again$/, '')
+const account = accounts(process.env.DEMO_STEP)[name]
 const region = opt('--region')
-// DEMO_DENY=서비스나 명령: 그 권한이 없는 상황을 만든다
+// DEMO_DENY=서비스나 명령: 그 권한이 없는 상황을 만든다. DEMO_DENY_PROFILE=프로필: 그 프로필만 그렇다
 const fail = () => { console.error(`An error occurred (AccessDeniedException) when calling the ${args[1]} operation: not authorized`); process.exit(254) }
-if ([args[0], args[1]].includes(process.env.DEMO_DENY)) fail()
+if ([args[0], args[1]].includes(process.env.DEMO_DENY) && opt('--profile') === (process.env.DEMO_DENY_PROFILE ?? opt('--profile'))) fail()
 // DEMO_EXPIRED=프로필: 그 프로필의 SSO 로그인이 만료된 상황을, DEMO_EXPIRED_KEY=프로필: SSO가 아닌 임시 자격 증명이 만료된 상황을 만든다
 if (process.env.DEMO_EXPIRED?.split(',').includes(opt('--profile'))) { console.error('Error when retrieving token from sso: Token has expired and refresh failed'); process.exit(255) }
 if (process.env.DEMO_EXPIRED_KEY === opt('--profile')) { console.error(`An error occurred (ExpiredToken) when calling the ${args[1]} operation: The security token included in the request is expired`); process.exit(254) }
+// DEMO_SILENT=명령: 오류 없이 아무것도 출력하지 않는 상황을 만든다. DEMO_DENY_PROFILE로 한 프로필만 고를 수 있다
+if (args[1] === process.env.DEMO_SILENT && opt('--profile') === (process.env.DEMO_DENY_PROFILE ?? opt('--profile'))) process.exit(0)
 const associations = Object.entries(account?.eks?.[region] ?? {}).flatMap(([cluster, all]) => all.map((a, i) => ({ target: null, ...a, cluster, id: `a-${cluster}-${i}` })))
 const answer = {
   'get-caller-identity': () => ({ Account: account.id, Arn: process.env.DEMO_CALLER?.replace('ACCOUNT', account.id) ?? `arn:aws:sts::${account.id}:assumed-role/checker/me` }),
-  'list-account-aliases': () => ({ AccountAliases: [opt('--profile')] }),
+  'list-account-aliases': () => ({ AccountAliases: [name] }),
   'get-account-authorization-details': () => account.iam,
   // DEMO_LOST=정책이름: 읽는 도중 그 정책이 사라진 상황을 만든다
   'list-policies': () => policyDocs.filter((p) => p.PolicyName !== process.env.DEMO_LOST).map(({ Arn, PolicyName, DefaultVersionId }) => ({ Arn, PolicyName, DefaultVersionId })),

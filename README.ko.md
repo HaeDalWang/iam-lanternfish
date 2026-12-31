@@ -25,15 +25,18 @@ npm ci --ignore-scripts
 # AWS 계정 없이 예시부터: 끝나면 docs/demo/index.html을 브라우저로 엽니다
 npm run demo
 
-# 내 계정 (프로필 여러 개는 쉼표로)
+# 내 계정
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+
+# 여러 계정을 한 번에: 계정마다 프로필 하나씩 쉼표로. 계정을 넘는 경로도 나옵니다
+node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast-2,us-east-1
 
 # 영어로 보기 (화면에서도 바꿀 수 있습니다): --lang en
 # 옵션 전체
 node iam-lanternfish.mjs --help
 ```
 
-끝나면 결과 파일 경로가 출력됩니다. `out/<실행 시각>/map.html`을 브라우저로 열면 됩니다.
+끝나면 결과 파일 경로가 출력됩니다. 프로필 하나가 실패해도 나머지는 읽고, 어느 프로필이 왜 실패했는지 끝에 알려 줍니다. `out/<실행 시각>/map.html`을 브라우저로 열면 됩니다.
 
 ## 왜 만들었나요
 

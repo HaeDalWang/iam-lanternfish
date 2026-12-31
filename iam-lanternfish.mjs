@@ -150,8 +150,8 @@ async function podIdentities(profile, region) {
   return found
 }
 
-async function readAccount(profile) {
-  const { Account: id, Arn: me = '' } = await aws(profile, regions[0], 'sts', 'get-caller-identity')
+async function readAccount(signed) {
+  const { profile, id, me } = signed
   const miss = (what, reason, ...parts) => { notRead.push({ account: id, what: typeof what === 'string' ? asIs(what) : what, reason }); for (const part of parts) (lost[id] ??= new Set()).add(part) }
   const alias = await aws(profile, regions[0], 'iam', 'list-account-aliases').then((r) => r.AccountAliases[0], () => undefined)
   // AWS 관리형 정책까지 한 번에 받으면 옛 버전이 모두 딸려 와 50MB가 넘는다. 현재 버전만 따로 받는다.
@@ -159,6 +159,7 @@ async function readAccount(profile) {
     aws(profile, regions[0], 'iam', 'get-account-authorization-details', '--filter', 'User', 'Role', 'Group', 'LocalManagedPolicy'),
     aws(profile, regions[0], 'iam', 'list-policies', '--scope', 'AWS', '--query', 'Policies[].{Arn:Arn,PolicyName:PolicyName,DefaultVersionId:DefaultVersionId}'),
   ])
+  signed.hasIam = true // 여기부터는 compute와 notRead에 쌓이므로 다른 프로필로 다시 읽으면 두 번 나온다
   // 읽기에 성공한 프로필만 적는다. 사용자 ARN에는 경로가 낄 수 있고, assume한 Role의 ARN은 끝이 세션 이름이다.
   const isRole = me.includes(':assumed-role/')
   callers.set(id, { profile, name: me.split('/').at(isRole ? 1 : -1), isRole })
@@ -172,7 +173,7 @@ async function readAccount(profile) {
   const userKeys = accessKeys(profile, g.UserDetailList.map((x) => x.UserName), miss)
   // 루트 사용자의 키는 있는지만 알 수 있다. 비활성 키나 서명 인증서만 있어도 1이다.
   const root = aws(profile, regions[0], 'iam', 'get-account-summary', '--query', 'SummaryMap.AccountAccessKeysPresent')
-    .then((n) => { if (n) rootKeys.push(`arn:${partition}:iam::${id}:root`); else if (n !== 0) throw new Error('AccountAccessKeysPresent') })
+    .then((n) => { if (n !== 0 && n !== 1) throw new Error('AccountAccessKeysPresent'); return n })
     .catch((e) => miss(say('miss.root-key'), why(e), 'root-key'))
   await Promise.all(regions.map(async (region) => {
     // note: 이름 뒤에 붙는 설명(실행 역할 등). 문구는 text.json의 compute.*
@@ -233,15 +234,34 @@ async function readAccount(profile) {
     const lost = [...attached, x.PermissionsBoundary?.PermissionsBoundaryArn].filter((a) => a && !readable.has(a))
     if (lost.length) unread.set(x.Arn, lost.map((a) => a.split('/').at(-1)).join(', '))
   }
-  const [found] = await Promise.all([userKeys, root])
+  const [found, hasRootKey] = await Promise.all([userKeys, root])
+  if (hasRootKey) rootKeys.push(`arn:${partition}:iam::${id}:root`)
   for (const [name, all] of found) keysOf.set(`${id}/${name}`, all)
   await saveAccount(store, id, g)
   accounts.push({ id, alias })
   return g
 }
-const read = await Promise.all(profiles.map((p) => readAccount(p).catch((e) => {
-  notRead.push({ account: p, what: say('miss.account'), reason: why(e) })
-})))
+const fail = (profile, e) => { notRead.push({ account: profile, what: say('miss.account'), reason: why(e) }) }
+const signedIn = await Promise.all([...new Set(profiles)].map((profile) => aws(profile, regions[0], 'sts', 'get-caller-identity')
+  .then(({ Account: id, Arn: me = '' }) => ({ profile, id, me })).catch((e) => fail(profile, e))))
+// 같은 계정을 두 번 읽으면 모든 것이 두 번 나온다. 계정마다 먼저 적은 프로필로 읽고, IAM을 못 읽을 때만 다음 프로필을 쓴다.
+const skipped = []
+const read = await Promise.all(Object.values(Object.groupBy(signedIn, (s) => s?.id ?? '')).map(async (same) => {
+  if (!same[0]) return // 로그인하지 못한 프로필
+  const failed = []
+  for (const s of same) try {
+    const g = await readAccount(s)
+    for (const f of failed) skipped.push({ profile: f.profile, account: s.id, used: s.profile, reason: why(f.e) })
+    const rest = profiles.filter((p) => same.some((x) => x.profile === p) && !failed.some((f) => f.profile === p))
+    rest.splice(rest.indexOf(s.profile), 1)
+    for (const profile of rest) skipped.push({ profile, account: s.id, used: s.profile })
+    return g
+  } catch (e) {
+    failed.push({ profile: s.profile, e })
+    if (s.hasIam) break
+  }
+  for (const f of failed) fail(f.profile, f.e)
+}))
 if (!accounts.length) stop(notRead.some((n) => n.reason === NO_CLI) ? NO_CLI : joined(notRead.map((n) => say('cli.not-read', n)), '\n'))
 
 // ---------- 2. 계산 ----------
@@ -593,7 +613,7 @@ for (const p of principals) {
 }
 
 const limits = ['scp', 'resource-policy', 'unconditional', 'paths', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
-const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, limits }
+const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
 write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length }, findings, commands }, null, 1))
@@ -601,5 +621,6 @@ const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEX
 write('map.json', JSON.stringify(map))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
 console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])
+for (const s of skipped) console.log(say(s.reason ? 'cli.skipped-failed' : 'cli.skipped', s)[lang])
 for (const n of notRead) console.log(say('cli.not-read', n)[lang])
 console.log(say('cli.files', { html: join(dir, 'map.html'), json: join(dir, 'findings.json') })[lang])

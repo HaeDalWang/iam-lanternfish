@@ -61,6 +61,7 @@ const el=(tag,cls,text,...kids)=>{const e=document.createElement(tag);if(cls)e.c
 const button=(cls,id,...kids)=>{const b=el('button',cls,null,...kids);b.dataset.id=id;b.onclick=()=>choose(id);return b}
 const byArn=Object.fromEntries(D.principals.map(p=>[p.arn,p]))
 const acct=(id)=>D.accounts.find(a=>a.id===id)?.alias??id
+const acctFull=(id)=>acct(id)===id?id:`${acct(id)} (${id})`
 const many=D.accounts.length>1
 const kind=(p)=>p.type==='role'?'Role':t(p.type==='root'?'root-user':'user')
 // 계정 번호·리전·UUID 꼬리와 CDK 기본 식별자는 줄인다. 줄여서 겹치면 원래 이름을 쓴다. 전체 이름은 오른쪽 칸에 나온다.
@@ -357,7 +358,7 @@ function chrome(){
   document.documentElement.lang=lang;document.title=$('title').textContent=t('title')
   for(const[id,key]of[['tabs','tabs'],['acct','account'],['q','search'],['main','results'],['side','selected'],['lang','language']])$(id).setAttribute('aria-label',t(key))
   $('q').placeholder=t('search');$('slrtext').textContent=t('slr');$('lang').value=lang
-  $('when').textContent=`${many?'':acct(D.accounts[0].id)+' · '}${new Date(D.generatedAt).toLocaleString(lang,{dateStyle:'medium',timeStyle:'short'})}`
+  $('when').textContent=`${many?'':acctFull(D.accounts[0].id)+' · '}${new Date(D.generatedAt).toLocaleString(lang,{dateStyle:'medium',timeStyle:'short'})}`
   if(many)$('acct').options[0].textContent=t('all-accounts')
   $('notread').textContent=t('not-read-n',{n:D.notRead.length})
 }
@@ -370,7 +371,7 @@ function draw(){
   main.scrollTop=wasView===S.view?keep:0
   if(was)[...document.querySelectorAll('[data-id]')].find(b=>b.dataset.id===was)?.focus({preventScroll:true})
 }
-if(many){$('acct').hidden=false;$('acct').append(new Option('',''),...D.accounts.map(a=>new Option(a.alias??a.id,a.id)));$('acct').onchange=(e)=>{account=e.target.value;draw()}}
+if(many){$('acct').hidden=false;$('acct').append(new Option('',''),...D.accounts.map(a=>new Option(acctFull(a.id),a.id)));$('acct').onchange=(e)=>{account=e.target.value;draw()}}
 if(D.notRead.length){$('notread').hidden=false;$('notread').onclick=()=>choose('notread')}
 $('lang').onchange=(e)=>{lang=e.target.value;history.replaceState(history.state,'',hash(S));draw()}
 $('q').oninput=$('slr').onchange=onresize=draw
