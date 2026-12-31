@@ -27,6 +27,9 @@ npm run demo
 
 # Your account (comma-separated for multiple profiles)
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+
+# All options
+node iam-lanternfish.mjs --help
 ```
 
 The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser.

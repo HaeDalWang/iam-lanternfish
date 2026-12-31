@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T05:51:07.594Z",
+ "generatedAt": "2026-12-31T05:57:54.027Z",
  "accounts": [
   {
    "id": "444455556666",
@@ -30,7 +30,7 @@
   "최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈"
  ],
  "changes": {
-  "since": "2026-12-31T055058",
+  "since": "2026-12-31T055746",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",

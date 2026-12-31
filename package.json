@@ -5,12 +5,22 @@
   "description": "See who can become admin in your AWS accounts, as one HTML file",
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "bin": {
+    "iam-lanternfish": "iam-lanternfish.mjs"
+  },
+  "files": [
+    "iam-lanternfish.mjs",
+    "trust.mjs",
+    "rules.json",
+    "view.html"
+  ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "test": "node --test",
-    "demo": "node demo/build.mjs"
+    "demo": "node demo/build.mjs",
+    "test:install": "node demo/install-check.mjs"
   },
   "dependencies": {
     "@actsecurity/iam-collect": "0.1.244",

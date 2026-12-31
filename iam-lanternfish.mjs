@@ -3,35 +3,70 @@
 // AWS 호출은 aws CLI의 읽기 명령뿐이다. 환경변수 값이 응답에 담기는 API(lambda list-functions,
 // ecs describe-task-definition)는 부르지 않는다.
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { iamActionDetails, iamActionsForService, iamResourceTypeDetails, iamServiceKeys } from '@actsecurity/iam-data'
 import { irsaOf, openTrust } from './trust.mjs'
 import { getCollectClient, loadCollectConfigs, principalCan, whoCan } from '@actsecurity/iam-lens'
 // ponytail: iam-collect 내부 파일을 직접 부른다. 버전을 올릴 때 이 두 줄이 깨질 수 있다.
-const collect = new URL('./node_modules/@actsecurity/iam-collect/dist/esm/', import.meta.url)
+// 설치 위치에 따라 node_modules가 다른 곳에 있으므로 Node가 찾은 경로를 기준으로 한다.
+const collect = import.meta.resolve('@actsecurity/iam-collect')
 const { AuthorizationDetailsSync } = await import(new URL('syncs/iam/authorizationDetails.js', collect))
 const { createStorageClient } = await import(new URL('persistence/util.js', collect))
 
-const { values: opt } = parseArgs({
-  options: {
-    profiles: { type: 'string', default: 'default' },
-    regions: { type: 'string', default: 'ap-northeast-2,us-east-1' },
-    out: { type: 'string', default: 'out' },
-  },
-})
+const OPTIONS = {
+  profiles: { type: 'string', default: 'default' },
+  regions: { type: 'string', default: 'ap-northeast-2,us-east-1' },
+  out: { type: 'string', default: 'out' },
+  help: { type: 'boolean', short: 'h', default: false },
+}
+const HELP = `사용법: iam-lanternfish [옵션]
+
+  --profiles <이름,이름>   읽을 AWS CLI 프로필. 계정마다 하나 (기본 ${OPTIONS.profiles.default})
+  --regions <리전,리전>    컴퓨트와 CloudTrail을 읽을 리전 (기본 ${OPTIONS.regions.default})
+  --out <폴더>             결과를 둘 폴더 (기본 ${OPTIONS.out.default})
+  -h, --help               이 도움말
+
+AWS에는 읽기 명령만 보냅니다. 결과는 <폴더>/<실행 시각>/map.html을 브라우저로 여세요.`
+function stop(message) {
+  console.error(message)
+  process.exit(1)
+}
+function options() {
+  try {
+    return parseArgs({ options: OPTIONS }).values
+  } catch (e) {
+    const name = e.message.match(/'([^' ]+)/)?.[1] ?? ''
+    const what = { ERR_PARSE_ARGS_UNKNOWN_OPTION: '모르는 옵션', ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL: '옵션 이름 없이 적은 값', ERR_PARSE_ARGS_INVALID_OPTION_VALUE: '값이 잘못된 옵션' }[e.code] ?? e.message
+    stop(`${what}: ${name} (도움말: iam-lanternfish --help)`)
+  }
+}
+const opt = options()
+if (opt.help) { console.log(HELP); process.exit(0) }
+const names = (text) => text.split(',').map((s) => s.trim()).filter(Boolean)
 const run = promisify(execFile)
 const day = 864e5
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
-const aws = async (profile, region, ...args) =>
-  JSON.parse((await run('aws', [...args, '--profile', profile, '--region', region, '--output', 'json'], { maxBuffer: 2 ** 30 })).stdout || 'null')
+const NO_CLI = 'AWS CLI를 찾지 못함. 설치 방법: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html'
+const aws = async (profile, region, ...args) => {
+  const { stdout } = await run('aws', [...args, '--profile', profile, '--region', region, '--output', 'json'], { maxBuffer: 2 ** 30 }).catch((e) => {
+    if (e.code === 'ENOENT') throw new Error(NO_CLI)
+    if (/SSO session|SSO Token|token from sso/i.test(e.stderr)) throw new Error(`로그인이 만료됨. 다시 로그인: aws sso login --profile ${/^[\w.@-]+$/.test(profile) ? profile : `'${profile}'`}`)
+    if (/ExpiredToken/.test(e.stderr)) throw new Error(`임시 자격 증명이 만료됨. 프로필 ${profile}의 자격 증명을 새로 받으세요 (SSO 프로필이면 aws sso login --profile ${profile})`)
+    throw e
+  })
+  return JSON.parse(stdout || 'null')
+}
 /** 빈 Condition({} 또는 {"StringEquals": {}})은 조건이 없는 것과 같다 */
 const conditionOf = (st) => Object.values(st.Condition ?? {}).some((keys) => Object.keys(keys).length) ? st.Condition : undefined
 const why = (e) => String(e.stderr || e.message).trim().split('\n').at(-1).slice(0, 200)
 
 // ---------- 1. 읽기 ----------
-const regions = opt.regions.split(',')
+const regions = names(opt.regions)
+const profiles = names(opt.profiles)
+if (!profiles.length || !regions.length) stop('--profiles와 --regions에는 이름이 하나 이상 있어야 합니다. (도움말: iam-lanternfish --help)')
 const notRead = []
 const compute = []
 const accounts = []
@@ -45,7 +80,9 @@ mkdirSync(dir, { recursive: true, mode: 0o700 })
 process.chdir(dir)
 const storage = { type: 'file', path: 'iam-data' }
 const store = createStorageClient(storage, 'aws', true)
-const cache = new URL('./cache/', import.meta.url).pathname
+// 설치 폴더는 읽기 전용일 수 있고 업데이트하면 지워지므로 사용자 캐시 폴더에 둔다
+const cacheRoot = process.env.XDG_CACHE_HOME || { darwin: join(homedir(), 'Library', 'Caches'), win32: process.env.LOCALAPPDATA }[process.platform] || join(homedir(), '.cache')
+const cache = join(cacheRoot, 'iam-lanternfish')
 mkdirSync(cache, { recursive: true })
 const enc = (d) => d && encodeURIComponent(JSON.stringify(d))
 
@@ -54,7 +91,10 @@ async function managedPolicy(profile, p) {
   const file = join(cache, `${p.Arn.split(':policy/')[1].replaceAll('/', '_')}.${p.DefaultVersionId}.json`)
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
   const doc = (await aws(profile, regions[0], 'iam', 'get-policy-version', '--policy-arn', p.Arn, '--version-id', p.DefaultVersionId)).PolicyVersion.Document
-  writeFileSync(file, JSON.stringify(doc))
+  // 두 번 동시에 돌려도 쓰다 만 파일을 읽지 않게, 다 쓴 뒤에 제자리로 옮긴다
+  const part = `${file}.${process.pid}`
+  writeFileSync(part, JSON.stringify(doc))
+  renameSync(part, file)
   return doc
 }
 
@@ -157,10 +197,10 @@ async function readAccount(profile) {
   accounts.push({ id, alias })
   return raw
 }
-const read = await Promise.all(opt.profiles.split(',').map((p) => readAccount(p).catch((e) => {
+const read = await Promise.all(profiles.map((p) => readAccount(p).catch((e) => {
   notRead.push({ account: p, what: '계정 전체', reason: why(e) })
 })))
-if (!accounts.length) { console.error(notRead); process.exit(1) }
+if (!accounts.length) stop(notRead.some((n) => n.reason === NO_CLI) ? NO_CLI : notRead.map((n) => `못 읽음: ${n.account}: ${n.reason}`).join('\n'))
 
 // ---------- 2. 계산 ----------
 const configFile = join(dir, 'iam-collect.json')
