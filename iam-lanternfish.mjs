@@ -8,6 +8,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { iamActionDetails, iamActionsForService, iamResourceTypeDetails, iamServiceKeys } from '@actsecurity/iam-data'
+import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
 import { irsaOf, openTrust } from './trust.mjs'
 import { getCollectClient, loadCollectConfigs, principalCan, whoCan } from '@actsecurity/iam-lens'
 // ponytail: iam-collect 내부 파일을 직접 부른다. 버전을 올릴 때 이 두 줄이 깨질 수 있다.
@@ -20,53 +21,53 @@ const OPTIONS = {
   profiles: { type: 'string', default: 'default' },
   regions: { type: 'string', default: 'ap-northeast-2,us-east-1' },
   out: { type: 'string', default: 'out' },
+  lang: { type: 'string', default: 'ko' },
   help: { type: 'boolean', short: 'h', default: false },
 }
-const HELP = `사용법: iam-lanternfish [옵션]
-
-  --profiles <이름,이름>   읽을 AWS CLI 프로필. 계정마다 하나 (기본 ${OPTIONS.profiles.default})
-  --regions <리전,리전>    컴퓨트와 CloudTrail을 읽을 리전 (기본 ${OPTIONS.regions.default})
-  --out <폴더>             결과를 둘 폴더 (기본 ${OPTIONS.out.default})
-  -h, --help               이 도움말
-
-AWS에는 읽기 명령만 보냅니다. 결과는 <폴더>/<실행 시각>/map.html을 브라우저로 여세요.`
+// 옵션을 읽다가 난 오류도 고른 언어로 알려야 해서 먼저 찾아 둔다
+const asked = process.argv.join(' ').match(/--lang[= ](\w+)/)?.[1]
+const lang = LANGS.includes(asked) ? asked : OPTIONS.lang.default
 function stop(message) {
-  console.error(message)
+  console.error(message[lang])
   process.exit(1)
 }
+const seeHelp = (message) => joined([message, say('cli.see-help')], ' ')
 function options() {
   try {
     return parseArgs({ options: OPTIONS }).values
   } catch (e) {
     const name = e.message.match(/'([^' ]+)/)?.[1] ?? ''
-    const what = { ERR_PARSE_ARGS_UNKNOWN_OPTION: '모르는 옵션', ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL: '옵션 이름 없이 적은 값', ERR_PARSE_ARGS_INVALID_OPTION_VALUE: '값이 잘못된 옵션' }[e.code] ?? e.message
-    stop(`${what}: ${name} (도움말: iam-lanternfish --help)`)
+    const what = { ERR_PARSE_ARGS_UNKNOWN_OPTION: 'unknown-option', ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL: 'positional' }[e.code] ?? 'bad-value'
+    stop(seeHelp(say(`cli.${what}`, { name })))
   }
 }
 const opt = options()
-if (opt.help) { console.log(HELP); process.exit(0) }
+if (opt.help) { console.log(say('cli.help', Object.fromEntries(Object.entries(OPTIONS).map(([k, o]) => [k, o.default])))[lang]); process.exit(0) }
+if (!LANGS.includes(opt.lang)) stop(seeHelp(say('cli.bad-value', { name: `--lang ${opt.lang}` })))
 const names = (text) => text.split(',').map((s) => s.trim()).filter(Boolean)
 const run = promisify(execFile)
 const day = 864e5
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
-const NO_CLI = 'AWS CLI를 찾지 못함. 설치 방법: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html'
+const NO_CLI = say('cli.no-aws', { url: 'https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html' })
+/** 두 언어 문구를 담은 오류 */
+const told = (text) => Object.assign(new Error(text.ko), { text })
 const aws = async (profile, region, ...args) => {
   const { stdout } = await run('aws', [...args, '--profile', profile, '--region', region, '--output', 'json'], { maxBuffer: 2 ** 30 }).catch((e) => {
-    if (e.code === 'ENOENT') throw new Error(NO_CLI)
-    if (/SSO session|SSO Token|token from sso/i.test(e.stderr)) throw new Error(`로그인이 만료됨. 다시 로그인: aws sso login --profile ${/^[\w.@-]+$/.test(profile) ? profile : `'${profile}'`}`)
-    if (/ExpiredToken/.test(e.stderr)) throw new Error(`임시 자격 증명이 만료됨. 프로필 ${profile}의 자격 증명을 새로 받으세요 (SSO 프로필이면 aws sso login --profile ${profile})`)
+    if (e.code === 'ENOENT') throw told(NO_CLI)
+    if (/SSO session|SSO Token|token from sso/i.test(e.stderr)) throw told(say('cli.sso-expired', { profile: /^[\w.@-]+$/.test(profile) ? profile : `'${profile}'` }))
+    if (/ExpiredToken/.test(e.stderr)) throw told(say('cli.key-expired', { profile }))
     throw e
   })
   return JSON.parse(stdout || 'null')
 }
 /** 빈 Condition({} 또는 {"StringEquals": {}})은 조건이 없는 것과 같다 */
 const conditionOf = (st) => Object.values(st.Condition ?? {}).some((keys) => Object.keys(keys).length) ? st.Condition : undefined
-const why = (e) => String(e.stderr || e.message).trim().split('\n').at(-1).slice(0, 200)
+const why = (e) => e.text ?? asIs(String(e.stderr || e.message).trim().split('\n').at(-1).slice(0, 200))
 
 // ---------- 1. 읽기 ----------
 const regions = names(opt.regions)
 const profiles = names(opt.profiles)
-if (!profiles.length || !regions.length) stop('--profiles와 --regions에는 이름이 하나 이상 있어야 합니다. (도움말: iam-lanternfish --help)')
+if (!profiles.length || !regions.length) stop(seeHelp(say('cli.empty-list')))
 const notRead = []
 const compute = []
 const accounts = []
@@ -114,7 +115,7 @@ async function podIdentities(profile, region) {
 
 async function readAccount(profile) {
   const id = (await aws(profile, regions[0], 'sts', 'get-caller-identity')).Account
-  const miss = (what, reason) => notRead.push({ account: id, what, reason })
+  const miss = (what, reason) => notRead.push({ account: id, what: typeof what === 'string' ? asIs(what) : what, reason })
   const alias = await aws(profile, regions[0], 'iam', 'list-account-aliases').then((r) => r.AccountAliases[0], () => undefined)
   // AWS 관리형 정책까지 한 번에 받으면 옛 버전이 모두 딸려 와 50MB가 넘는다. 현재 버전만 따로 받는다.
   const [g, managed] = await Promise.all([
@@ -131,7 +132,8 @@ async function readAccount(profile) {
     }
   }))
   await Promise.all(regions.map(async (region) => {
-    const add = (type, name, role) => compute.push({ id: `${type}:${id}:${region}:${name}`, type, name, account: id, region, role })
+    // note: 이름 뒤에 붙는 설명(실행 역할 등). 문구는 text.json의 compute.*
+    const add = (type, name, role, note) => compute.push({ id: [type, id, region, name, note].filter(Boolean).join(':'), type, name, note, account: id, region, role })
     await aws(profile, region, 'ec2', 'describe-instances', '--query',
       'Reservations[].Instances[].{id:InstanceId,p:IamInstanceProfile.Arn,n:Tags[?Key==`Name`]|[0].Value,s:State.Name}')
       .then((r) => r.forEach((i) => {
@@ -152,18 +154,18 @@ async function readAccount(profile) {
             c.other++
             c.who[who] = (c.who[who] ?? 0) + 1
           }
-          if (list(r).length >= CAP) miss(`${event} 기록 ${region}`, `최근 ${CAP}건까지만 셈`)
-        }, (e) => miss(`${event} 기록 ${region}`, why(e)))
+          if (list(r).length >= CAP) miss(say('miss.events', { event, region }), say('miss.events-cap', { n: CAP }))
+        }, (e) => miss(say('miss.events', { event, region }), why(e)))
     // 이 서비스를 신뢰하는 Role이 없으면 이어질 것도 없으므로 묻지 않는다
     if (g.RoleDetailList.some((x) => list(x.AssumeRolePolicyDocument.Statement).some((st) => list(st.Principal?.Service).includes('pods.eks.amazonaws.com'))))
       await podIdentities(profile, region).then((all) => all.forEach((a) => {
         add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, a.role)
-        if (a.target) add('EKS', `${a.ns}/${a.sa} (${a.cluster}, 대상 Role)`, a.target)
+        if (a.target) add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, a.target, 'target')
       }), (e) => miss(`EKS Pod Identity ${region}`, why(e)))
     const recording = await aws(profile, region, 'configservice', 'describe-configuration-recorder-status')
-      .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(`Lambda·ECS ${region}`, why(e)) })
+      .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(say('miss.lambda-ecs', { region }), why(e)) })
     if (recording === undefined) return
-    if (!recording) return miss(`Lambda·ECS ${region}`, 'AWS Config 기록이 꺼져 있음')
+    if (!recording) return miss(say('miss.lambda-ecs', { region }), say('miss.config-off'))
     const query = (expression) => aws(profile, region, 'configservice', 'select-resource-config', '--expression', expression)
       .then((r) => r.Results.map(JSON.parse))
     await query("SELECT resourceName, configuration.role WHERE resourceType = 'AWS::Lambda::Function'")
@@ -172,7 +174,7 @@ async function readAccount(profile) {
       .then((r) => r.forEach((t) => {
         const name = (t.resourceId || t.resourceName).split('/').at(-1)
         if (t.configuration?.TaskRoleArn) add('ECS', name, t.configuration.TaskRoleArn)
-        if (t.configuration?.ExecutionRoleArn) add('ECS', `${name} (실행 역할)`, t.configuration.ExecutionRoleArn)
+        if (t.configuration?.ExecutionRoleArn) add('ECS', name, t.configuration.ExecutionRoleArn, 'execution')
       }), (e) => miss(`ECS ${region}`, why(e)))
   }))
   // 읽는 도중 누가 IAM을 바꾸면 Role에는 붙어 있는데 정책 내용은 없을 수 있다. 그대로 계산하면 '권한 없음'이 된다.
@@ -198,9 +200,9 @@ async function readAccount(profile) {
   return raw
 }
 const read = await Promise.all(profiles.map((p) => readAccount(p).catch((e) => {
-  notRead.push({ account: p, what: '계정 전체', reason: why(e) })
+  notRead.push({ account: p, what: say('miss.account'), reason: why(e) })
 })))
-if (!accounts.length) stop(notRead.some((n) => n.reason === NO_CLI) ? NO_CLI : notRead.map((n) => `못 읽음: ${n.account}: ${n.reason}`).join('\n'))
+if (!accounts.length) stop(notRead.some((n) => n.reason === NO_CLI) ? NO_CLI : joined(notRead.map((n) => say('cli.not-read', n)), '\n'))
 
 // ---------- 2. 계산 ----------
 const configFile = join(dir, 'iam-collect.json')
@@ -209,7 +211,7 @@ const configs = await loadCollectConfigs([configFile])
 const client = await getCollectClient(configs, 'aws')
 // 계정이 하나라도 빠지면 계정을 넘는 경로를 못 찾고도 안전하다고 나온다
 const stored = await client.allAccounts()
-if (accounts.some((a) => !stored.includes(a.id))) throw new Error(`저장한 계정을 다시 읽지 못함: ${accounts.map((a) => a.id)} 중 ${stored.join(', ') || '없음'}`)
+if (accounts.some((a) => !stored.includes(a.id))) stop(say('cli.store-lost', { all: accounts.map((a) => a.id).join(', '), found: stored.join(', ') || '-' }))
 
 /** 와일드카드가 든 두 문자열이 같은 문자열을 가리킬 수 있는가 */
 function overlap(a, b) {
@@ -374,7 +376,15 @@ const powersOf = (p) => p.admin ? ['admin'] : [
   SECRETS.some((a) => p.anywhere.has(a)) && 'secrets',
 ].filter(Boolean)
 
-const { RULES, GROUPS } = JSON.parse(readFileSync(new URL('./rules.json', import.meta.url), 'utf8'))
+// 화면에 나오는 순서. 이름과 설명은 text.json의 rule.*
+const ORDER = [
+  'policy-unread',
+  'power-admin', 'power-admin-cond', 'power-broad', 'power-secrets',
+  'path-admin', 'power-raise', 'power-escalate', 'power-passrole',
+  'trust-anyone', 'trust-external', 'trust-github', 'trust-oidc', 'trust-eks', 'trust-external-cond',
+  'many-callers', 'unused',
+]
+const RULES = Object.fromEntries(ORDER.map((r) => [r, { title: TEXT[`rule.${r}.title`], why: TEXT[`rule.${r}.why`], tag: TEXT[`rule.${r}.tag`] }]))
 const own = new Set(accounts.map((a) => a.id))
 const accountOf = (p) => /^\d{12}$/.test(p) ? p : p.split(':')[4]
 const principals = []
@@ -387,7 +397,7 @@ for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g
   const node = {
     arn: x.Arn, type: x.RoleName ? 'role' : 'user', name: x.RoleName ?? x.UserName, account: x.Arn.split(':')[4],
     serviceLinked: x.Path.startsWith('/aws-service-role/'), created: x.CreateDate, lastUsed: x.RoleLastUsed?.LastUsedDate,
-    policies: [...x.AttachedManagedPolicies.map((a) => a.PolicyName), ...(x.RolePolicyList ?? x.UserPolicyList ?? []).map((a) => `${a.PolicyName} (인라인)`)],
+    policies: [...x.AttachedManagedPolicies.map((a) => ({ name: a.PolicyName })), ...(x.RolePolicyList ?? x.UserPolicyList ?? []).map((a) => ({ name: a.PolicyName, inline: true }))],
     groups: x.GroupList, boundary: x.PermissionsBoundary?.PermissionsBoundaryArn,
     trusts: [], powers: powersOf(p), can: p.admin ? [] : p.can, denies: p.denies, recent: assumed[x.Arn],
   }
@@ -399,7 +409,7 @@ for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g
   // IRSA는 신뢰 정책에 적힌 서비스 어카운트가 곧 이 Role을 쓰는 컴퓨트다
   for (const irsa of node.trusts.map(irsaOf).filter(Boolean)) for (const name of irsa.names) {
     const id = `EKS:${node.account}:${irsa.region}:${irsa.cluster}:${name}:${node.name}`
-    if (!compute.some((c) => c.id === id)) compute.push({ id, type: 'EKS', name: name === '*' ? '모든 파드' : name, account: node.account, region: irsa.region, role: x.Arn })
+    if (!compute.some((c) => c.id === id)) compute.push({ id, type: 'EKS', name, account: node.account, region: irsa.region, role: x.Arn })
   }
   perms.set(x.Arn, p)
   raw.set(x.Arn, { x, groups: g.GroupDetailList.filter((y) => list(x.GroupList).includes(y.GroupName)), all: g.GroupDetailList })
@@ -410,7 +420,7 @@ const hops = []
 for (const r of principals.filter((p) => p.trusts.some((t) => t.kind === 'AWS'))) {
   await whoCan(configs, 'aws', { resource: r.arn, resourceAccount: r.account, actions: ['sts:AssumeRole'], workerThreads: 0 })
     .then((w) => list(w.allowed).forEach((a) => principals.some((p) => p.arn === a.principal) && a.principal !== r.arn &&
-      hops.push({ how: 'assume', from: a.principal, to: r.arn, conditional: !!a.conditions })), (e) => notRead.push({ account: r.account, what: `${r.name}로 넘어올 수 있는 주체`, reason: why(e) }))
+      hops.push({ how: 'assume', from: a.principal, to: r.arn, conditional: !!a.conditions })), (e) => notRead.push({ account: r.account, what: say('miss.callers', { name: r.name }), reason: why(e) }))
 }
 
 for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes('admin')))
@@ -521,15 +531,15 @@ function editWithin(p, allowConditional) {
   return edits.filter((e) => mine.has(e.from) && mine.has(e.to) && (allowConditional || !e.conditional)).sort((a, b) => first(a) - first(b))[0]
 }
 const undecided = () => principals.filter((p) => !strongest.has(p.arn) && !p.serviceLinked)
-const editText = (p, e) => `${e.from === p.arn ? '' : `${shortName(e.from)}로 `}${e.action}: ${e.to === p.arn ? '자기 자신' : shortName(e.to)}`
+const editText = (p, e) => say(e.from === p.arn ? 'evidence.edit' : 'evidence.edit-from', { from: shortName(e.from), action: e.action, target: e.to === p.arn ? say('evidence.self') : shortName(e.to) })
 for (const p of undecided()) {
   const made = createsAdmin(p)
   const { ifCondition } = perms.get(p.arn)
   for (const allowConditional of [false, true]) {
     const edit = editWithin(p, allowConditional)
-    if (allowConditional && ifCondition) raise(p, `조건: ${ifCondition.join(', ')}`, true)
+    if (allowConditional && ifCondition) raise(p, say('evidence.condition-keys', { keys: ifCondition.join(', ') }), true)
     else if (edit?.from === p.arn) raise(p, editText(p, edit), allowConditional)
-    else if (made?.[1] === allowConditional) raise(p, `${made[0]}: 새로 만들어 관리자 정책을 붙임`, allowConditional)
+    else if (made?.[1] === allowConditional) raise(p, say('evidence.creates', { action: made[0] }), allowConditional)
     else continue
     break
   }
@@ -558,46 +568,54 @@ for (const p of undecided().filter((p) => !pathToAdmin(p.arn))) {
   if (edit) raise(p, editText(p, edit), isConditional)
 }
 
+const computeName = (c) => {
+  const name = c.name === '*' ? say('compute.all-pods') : c.name
+  return c.note ? joined([name, ' (', say(`compute.${c.note}`), ')'], '') : typeof name === 'string' ? asIs(name) : name
+}
 const findings = []
 for (const p of principals) {
   if (p.serviceLinked && !unread.has(p.arn)) continue
-  const add = (severity, rule, evidence, key = evidence) => findings.push({ id: `${rule}|${p.arn}|${key ?? ''}`, severity, rule, principal: p.arn, text: RULES[rule].title, evidence })
+  // key는 지난 점검과 비교하는 이름이라 언어가 바뀌어도 같아야 한다. 번역하는 근거에는 key를 따로 준다.
+  const add = (severity, rule, evidence, key = evidence) => findings.push({ id: `${rule}|${p.arn}|${key ?? ''}`, severity, rule, principal: p.arn, text: RULES[rule].title, evidence: typeof evidence === 'string' ? asIs(evidence) : evidence })
   // 조건이 맞을 때만 관리자인 주체는 조건 없이 가는 길이 있을 때만 경로를 보여 준다
   if (strongest.get(p.arn) !== false) p.path = pathToAdmin(p.arn, !strongest.has(p.arn))
   // 마지막 주체가 조건이 맞을 때만 관리자면 마지막 단계도 조건부다
   if (p.path && strongest.get(p.path.at(-1).to)) p.path = [...p.path.slice(0, -1), { ...p.path.at(-1), conditional: true }]
   const attached = compute.filter((c) => c.role === p.arn)
-  const servers = attached.length ? `연결된 컴퓨트: ${attached.map((c) => c.name).join(', ')}` : undefined
+  const servers = attached.length ? say('evidence.compute', { names: joined(attached.map(computeName), ', ') }) : undefined
   const outside = p.trusts.filter((t) => t.kind === 'AWS' && t.who !== '*' && !own.has(accountOf(t.who)))
   const strong = p.path || strongest.has(p.arn) || p.powers.includes('broad')
   const opened = new Map(p.trusts.map((t) => [t, openTrust(t)]).filter(([, o]) => o))
   const open = opened.size > 0 || outside.some((t) => !t.condition) || p.trusts.some((t) => t.who === '*' && !t.condition)
-  if (unread.has(p.arn)) add('높음', 'policy-unread', unread.get(p.arn))
+  if (unread.has(p.arn)) add('high', 'policy-unread', unread.get(p.arn))
   for (const w of p.powers) {
     const cause = ['raise', 'admin-cond'].includes(w) ? raised[p.arn] : undefined
-    add(w !== 'secrets' && (attached.length || open) ? '높음' : '중간', `power-${w}`, [cause, servers].filter(Boolean).join(' · ') || undefined, '')
+    add(w !== 'secrets' && (attached.length || open) ? 'high' : 'medium', `power-${w}`, cause || servers ? joined([cause, servers].filter(Boolean), ' · ') : undefined, '')
   }
-  if (p.path) add(attached.length || open ? '높음' : '중간', 'path-admin', `${p.path.length}단계${p.path.some((h) => h.conditional) ? ', 조건이 맞을 때' : ''}`, '')
+  if (p.path) add(attached.length || open ? 'high' : 'medium', 'path-admin', say(p.path.some((h) => h.conditional) ? 'evidence.steps-cond' : 'evidence.steps', { n: p.path.length }), '')
   for (const t of p.trusts) {
-    if (t.who === '*') add(t.condition ? '중간' : '높음', 'trust-anyone', t.condition ? '조건 있음' : '조건 없음')
-    else if (outside.includes(t)) add(!t.condition ? (strong ? '높음' : '중간') : strong ? '중간' : '낮음', t.condition ? 'trust-external-cond' : 'trust-external', t.who)
+    if (t.who === '*') add(t.condition ? 'medium' : 'high', 'trust-anyone', say(t.condition ? 'evidence.conditional' : 'evidence.open'), t.condition ? 'conditional' : 'open')
+    else if (outside.includes(t)) add(!t.condition ? (strong ? 'high' : 'medium') : strong ? 'medium' : 'low', t.condition ? 'trust-external-cond' : 'trust-external', t.who)
     else if (opened.has(t)) {
       const { rule, evidence } = opened.get(t)
       // 인터넷의 누구나 쓰는 제공자는 권한과 관계없이 급하다. EKS는 클러스터 안에서만 열린 것이다.
-      add(rule !== 'trust-eks' || strong ? '높음' : '중간', rule, evidence, t.who)
+      add(rule !== 'trust-eks' || strong ? 'high' : 'medium', rule, evidence, t.who)
     }
   }
   const callers = new Set(hops.filter((h) => h.how === 'assume' && h.to === p.arn).map((h) => h.from)).size
-  if (callers >= 5) add(strong ? '중간' : '낮음', 'many-callers', `${callers}개`, '')
+  if (callers >= 5) add(strong ? 'medium' : 'low', 'many-callers', say('evidence.callers', { n: callers }), '')
   if (p.type === 'role' && Date.now() - new Date(p.created) > 90 * day && !(Date.now() - new Date(p.lastUsed ?? 0) < 90 * day))
-    add('낮음', 'unused', p.lastUsed ? `마지막 사용 ${p.lastUsed.slice(0, 10)}` : '사용 기록 없음', '')
+    add('low', 'unused', p.lastUsed ? say('evidence.last-used', { date: p.lastUsed.slice(0, 10) }) : say('evidence.never-used'), '')
 }
 
 // ---------- 3. 쓰기 ----------
-const rank = { 높음: 0, 중간: 1, 낮음: 2 }
+const rank = { high: 0, medium: 1, low: 2 }
 findings.sort((a, b) => rank[a.severity] - rank[b.severity] || a.id.localeCompare(b.id))
 const prevDir = readdirSync(outRoot).sort().filter((d) => join(outRoot, d) < dir && existsSync(join(outRoot, d, 'findings.json'))).at(-1)
 const prev = prevDir && JSON.parse(readFileSync(join(outRoot, prevDir, 'findings.json')))
+// 한국어만 있던 때의 결과도 비교할 수 있게 지금 이름으로 바꾼다
+const OLD = { 높음: 'high', 중간: 'medium', 낮음: 'low', '조건 없음': 'open', '조건 있음': 'conditional' }
+if (prev) prev.findings = prev.findings.map((f) => ({ ...f, severity: OLD[f.severity] ?? f.severity, id: f.id.replace(/(?<=\|)조건 [없있]음$/, (k) => OLD[k]) }))
 // 이번에 읽은 계정끼리만 비교한다. 못 읽은 계정이 '해결됨'으로 보이면 안 된다.
 const same = (f) => own.has(f.principal.split(':')[4]) && prev.accounts.some((a) => a.id === f.principal.split(':')[4])
 const changes = prev && {
@@ -605,21 +623,14 @@ const changes = prev && {
   added: findings.filter((f) => same(f) && !prev.findings.some((o) => o.id === f.id)).map((f) => f.id),
   resolved: prev.findings.filter((o) => same(o) && !findings.some((f) => f.id === o.id)),
 }
-const limits = [
-  'SCP·RCP는 반영하지 않음: 실제로는 막힌 권한이 가능하다고 나올 수 있음',
-  '버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐',
-  '시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈',
-  '관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐',
-  'EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음',
-  'AWS가 조건을 정해 둔 제공자와 EKS 말고 다른 OIDC 제공자(Google, 직접 운영하는 GitLab 등)는 열려 있는지 판정하지 않음',
-  '최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈',
-]
-const head = { generatedAt: new Date().toISOString(), accounts, regions, notRead, limits }
+const limits = ['scp', 'resource-policy', 'unconditional', 'paths', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
+const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, limits }
+const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
-write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high: findings.filter((f) => f.severity === '높음').length, all: findings.length }, findings }, null, 1))
-const map = { ...head, rules: RULES, groups: GROUPS, changes, findings, compute, principals, hops }
+write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length }, findings }, null, 1))
+const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute)\./.test(k))), changes, findings, compute, principals, hops }
 write('map.json', JSON.stringify(map))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
-console.log(`계정 ${accounts.length} · 역할·사용자 ${principals.length} · 컴퓨트 ${compute.length} · 확인할 것 ${findings.length} (높음 ${findings.filter((f) => f.severity === '높음').length})`)
-for (const n of notRead) console.log(`못 읽음: ${n.account} ${n.what}: ${n.reason}`)
-console.log(`사람: ${join(dir, 'map.html')}\n에이전트: ${join(dir, 'findings.json')}`)
+console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])
+for (const n of notRead) console.log(say('cli.not-read', n)[lang])
+console.log(say('cli.files', { html: join(dir, 'map.html'), json: join(dir, 'findings.json') })[lang])

@@ -18,7 +18,7 @@ Here is how the `partner-support` role ends up rated `Check immediately` in a 2-
 
 ## 1. Read
 
-For each account, the tool sends only read-only AWS CLI commands to collect the information below. Items that cannot be read are not hidden; they are listed as failed to read (`조회 실패`).
+For each account, the tool sends only read-only AWS CLI commands to collect the information below. Items that cannot be read are not hidden; they are listed as failed to read.
 
 - **IAM**: Reads account-wide IAM details (`get-account-authorization-details`) and the current versions of attached AWS managed policies. Managed policy versions do not change, so they are stored in the user cache folder (`iam-lanternfish` under `~/.cache` on Linux, `~/Library/Caches` on macOS, `%LOCALAPPDATA%` on Windows) and reused.
 - **Compute**: Reads roles for EC2 instances and for Lambda and ECS recorded in AWS Config. Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` include environment variable values with no option to exclude them. To keep secrets out of the tool, it reads these from AWS Config instead (only regions with Config enabled appear).
@@ -45,9 +45,7 @@ The tool finds connections where permissions carry over, including roles attache
 
 ## 4. Rate risk
 
-The screen is in Korean; these are the labels in English (즉시 확인, 확인 권장, 추후 확인, 탐지 없음).
-
-Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `iam-lanternfish.mjs`, and their names and descriptions are in `rules.json`.
+Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `iam-lanternfish.mjs`, and their names and descriptions are in `text.json`.
 
 | Risk level | Criteria |
 | --- | --- |
@@ -68,7 +66,7 @@ The conditions each provider needs follow the [AWS table](https://docs.aws.amazo
 
 ## 5. Compare with the previous run
 
-Each risk item gets a unique ID (criterion + user/role + evidence) to compare with the previous run and show new and resolved risks. Accounts that could not be read this time are excluded from the comparison. Unread items must not appear as "resolved".
+Each risk item gets a unique ID (criterion + user/role + evidence) to compare with the previous run and show new and resolved risks. Accounts that could not be read this time are excluded from the comparison. Unread items must not appear as "resolved". IDs hold no translated text, so runs in different languages compare cleanly. Results from when only Korean existed are converted before comparing.
 
 ## Safeguards against errors
 
@@ -113,7 +111,7 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | --- | --- |
 | `iam-lanternfish.mjs` | Reading, calculation, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
 | `trust.mjs` | Judges OIDC trust policies |
-| `rules.json` | Names and descriptions of rating criteria |
+| `text.json`, `text.mjs` | Every message on the screen, in the terminal, and in the output files (Korean and English). A test fails if one side is missing. |
 | `view.html` | Screen template; data is inserted here to make `map.html` |
 | `demo/` | Fictional company data and mock `aws` CLI |
 | `demo/install-check.mjs` | Installs the packed tool into an empty folder and runs it to the end (`npm run test:install`) |

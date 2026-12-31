@@ -8,7 +8,7 @@ import { run } from '../demo/run.mjs'
 let lab
 before(() => { lab = run(mkdtempSync(join(tmpdir(), 'iam-lanternfish-test-')), {}, 'acme-lab') })
 const rules = (name) => lab.findings.filter((f) => f.principal.endsWith(`/${name}`)).map((f) => f.rule).sort()
-const evidence = (name, rule) => lab.findings.find((f) => f.principal.endsWith(`/${name}`) && f.rule === rule)?.evidence
+const evidence = (name, rule) => lab.findings.find((f) => f.principal.endsWith(`/${name}`) && f.rule === rule)?.evidence?.ko
 
 test('관리자가 될 수 있는 권한은 대상을 ARN으로 적어도 걸린다', () => {
   assert.deepEqual(rules('all-role-arn'), ['power-escalate'])

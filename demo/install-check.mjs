@@ -18,7 +18,7 @@ const installed = join(home, 'node_modules', 'iam-lanternfish')
 const before = readdirSync(installed)
 // 윈도우의 .bin은 셸 스크립트라 node로 직접 돌린다
 const tool = process.platform === 'win32' ? join(installed, 'iam-lanternfish.mjs') : join(home, 'node_modules', '.bin', 'iam-lanternfish')
-const { dir, findings } = run(join(home, 'out dir'), {}, 'acme-prod,acme-shared', tool)
+const { dir, findings } = run(join(home, 'out dir'), {}, 'acme-prod,acme-shared', { tool })
 assert.ok(existsSync(join(dir, 'map.html')) && findings.length > 0)
 assert.deepEqual(readdirSync(installed), before, '설치 폴더에 아무것도 쓰지 않는다')
 assert.deepEqual(readdirSync(dirname(home)), ['my app 설치'], '이름이 %20으로 바뀐 폴더를 따로 만들지 않는다')
