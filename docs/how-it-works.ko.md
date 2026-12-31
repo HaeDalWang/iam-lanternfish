@@ -1,0 +1,96 @@
+# 동작 원리
+
+여러 AWS 계정의 IAM과 컴퓨트 연결, CloudTrail 기록을 읽어 실제로 허용되는 권한과 관리자까지의 경로를 계산합니다. 결과는 위험도별로 정리해 HTML 파일(`map.html`)과 JSON 파일(`findings.json`, `map.json`)로 저장합니다.
+
+```mermaid
+flowchart LR
+  A[읽기] --> B[권한 계산] --> C[연결 찾기] --> D[경로 탐색] --> E[위험도 판정] --> F[비교]
+```
+
+## 예시로 따라가기
+
+가상 회사 `acme`의 계정 2개 예시에서 `partner-support` Role이 `즉시 확인`으로 판정되는 과정입니다. 예시 데이터는 모두 지어낸 것이며 계산은 실제 도구가 합니다.
+
+1. 외부 협력사 계정(`777788889999`)이 조건 없이 `partner-support` Role을 assume할 수 있습니다.
+2. `partner-support` Role이 CDK 배포 Role을 assume합니다. (1단계)
+3. CDK 배포 Role이 CloudFormation에 PassRole해 관리자로 이어집니다. (2단계)
+4. 관리자로 가는 경로가 있고 외부에서 조건 없이 assume할 수 있으므로 `즉시 확인`으로 판정합니다.
+
+## 1. 읽기
+
+계정마다 AWS CLI로 읽기 명령만 보내 아래 정보를 수집합니다. 읽지 못한 항목은 숨기지 않고 `조회 실패`로 표시합니다.
+
+- **IAM**: 계정 전체 IAM 정보(`get-account-authorization-details`)와 붙어 있는 AWS 관리형 정책의 현재 버전을 읽습니다. 관리형 정책 버전은 내용이 바뀌지 않으므로 `cache/`에 두고 다시 씁니다.
+- **컴퓨트**: EC2 인스턴스와 AWS Config에 기록된 Lambda·ECS의 Role을 읽습니다. `lambda:ListFunctions`와 `ecs:DescribeTaskDefinition` 응답에는 환경변수 값이 들어 있고 빼는 옵션이 없어, 비밀값이 도구로 들어오지 않도록 AWS Config로 읽습니다(Config가 켜진 리전에서만 나옵니다).
+- **CloudTrail**: 최근 7일간 Role이 실제로 assume된 기록을 읽습니다. "사람·다른 계정"과 "AWS 서비스" 두 가지로 나눠 횟수만 남기고 원문은 저장하지 않습니다.
+
+## 2. 권한 계산
+
+정책에 적힌 문자열이 아니라 실제로 허용되는 작업을 계산합니다. 사용자·Role마다 붙은 정책, 그룹 정책, 와일드카드, `Deny`, 권한 경계를 오픈소스 `iam-lens`로 합쳐 구합니다.
+
+그 작업을 쓸 수 없는 리소스에 적힌 권한은 뺍니다(예: 버킷 하나를 대상으로 적은 `s3:ListAllMyBuckets`). SCP·RCP와 버킷·KMS 키 같은 리소스 정책은 반영하지 않습니다.
+
+## 3. 연결 찾기
+
+EC2·Lambda·ECS에 붙은 Role과 계정 간 경로를 포함해 권한이 이어지는 연결을 찾습니다.
+
+- **assume**: 신뢰 정책과 호출하는 쪽 권한이 둘 다 허용할 때만 연결합니다.
+- **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인하며, 서비스 7종(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions)을 대상으로 합니다.
+- **관리자까지의 경로**: 위 연결을 따라 관리자 권한이 있는 Role까지 가장 짧은 길을 찾습니다(BFS). 조건 없는 길을 먼저 찾고, 없으면 조건이 붙은 길을 "조건이 맞을 때만"으로 표시합니다.
+
+## 4. 위험도 판정
+
+관리자급 권한은 외부에서 조건 없이 들어올 수 있거나 컴퓨트에 붙어 있으면 `즉시 확인`으로 올립니다. 기준은 코드의 `iam-lanternfish.mjs`에, 이름과 설명은 `rules.json`에 있습니다.
+
+| 위험도 | 기준 |
+| --- | --- |
+| 즉시 확인 | 관리자급 권한(관리자, 거의 모든 권한, IAM 정책 무제한 변경, PassRole 무제한)이나 관리자로 가는 경로가 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>신뢰 정책의 `Principal`이 `*`이고 조건 없음 (조건이 있으면 `확인 권장`)<br>GitHub Actions 신뢰 정책에 저장소 제한(`sub`)이 없음<br>정책 내용을 읽지 못함 |
+| 확인 권장 | 위의 관리자급 권한이나 경로가 있지만 컴퓨트·외부 연결은 없음<br>시크릿이나 SSM 파라미터를 대상 제한 없이 읽음<br>외부 계정이 조건 없이 assume 가능 |
+| 추후 확인 | 외부 계정이 조건부로 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>5개 이상 주체가 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>90일 넘게 미사용(IAM의 `RoleLastUsed` 기준) |
+| 탐지 없음 | 위 기준에 걸리지 않음(안전하다는 뜻은 아님) |
+
+## 5. 지난 점검과 비교
+
+위험 항목마다 고유 ID(기준 + 사용자·Role + 근거)를 만들어 지난 점검과 비교하고 신규 위험과 해소된 위험을 보여 줍니다. 이번에 읽지 못한 계정은 비교에서 뺍니다. 못 읽은 항목이 "해소"로 보이면 안 되기 때문입니다.
+
+## 틀리지 않으려고 정한 것
+
+- **정책 내용을 못 읽으면 `권한 계산 불가`(`즉시 확인`)로 올립니다**: 권한 없음으로 처리하지 않습니다. 실제로 읽는 도중에 Role이 삭제되어 "위험 없음"으로 나온 적이 있어 넣었습니다.
+- **빈 조건(`"Condition": {}`)은 조건이 없는 것과 같게 봅니다**: 실제로 빈 조건을 "조건부"로 잘못 판정한 적이 있어 고쳤습니다. 위 두 경우 모두 자동 테스트가 있습니다.
+- **AWS 정책 시뮬레이터로 검증했습니다**: 실제 계정 하나에서 2,052건을 비교했을 때 "못 한다"고 했는데 실제로는 되는 경우는 0건이었습니다. "된다"고 했는데 안 되는 11건은 쓸 수 없는 리소스·작업 조합을 걸러내도록 고쳤고, 이후 다른 표본 479건에서는 1건이었습니다. 조건이 붙은 권한은 비교에서 빼고 "조건이 맞을 때만"으로 표시합니다.
+
+## 필요한 권한
+
+IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `조회 실패`로 나옵니다. `sts:GetCallerIdentity`는 별도 권한이 필요 없습니다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetAccountAuthorizationDetails",
+        "iam:ListAccountAliases",
+        "iam:ListPolicies",
+        "iam:GetPolicyVersion",
+        "ec2:DescribeInstances",
+        "cloudtrail:LookupEvents",
+        "config:DescribeConfigurationRecorderStatus",
+        "config:SelectResourceConfig"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+## 코드 위치
+
+| 경로 | 역할 |
+| --- | --- |
+| `iam-lanternfish.mjs` | 읽기, 계산, 판정, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
+| `rules.json` | 판정 기준의 이름과 설명 |
+| `view.html` | 화면 틀. 여기에 데이터를 넣어 `map.html`을 만듭니다. |
+| `demo/` | 가상 회사 데이터와 가짜 `aws` CLI |
+| `test/` | 가상 회사로 실제 도구를 돌려 결과를 확인 |

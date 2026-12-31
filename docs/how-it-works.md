@@ -1,0 +1,98 @@
+# How it works
+
+This tool reads IAM data, compute connections, and CloudTrail records across multiple AWS accounts. It calculates effective permissions and paths to admin. Results are grouped by risk level and saved as an HTML file (`map.html`) and JSON files (`findings.json`, `map.json`).
+
+```mermaid
+flowchart LR
+  A[Read] --> B[Calculate permissions] --> C[Find connections] --> D[Search paths] --> E[Rate risk] --> F[Compare]
+```
+
+## Example walkthrough
+
+Here is how the `partner-support` role ends up rated `Check immediately` in a 2-account example for the fictional company `acme`. All example data is fabricated, and the actual tool performs the calculation.
+
+1. An external partner account (`777788889999`) can assume the `partner-support` role without conditions.
+2. The `partner-support` role assumes a CDK deploy role. (Step 1)
+3. The CDK deploy role uses PassRole with CloudFormation to reach admin. (Step 2)
+4. Because there is a path to admin and an external account can assume it without conditions, it is rated `Check immediately`.
+
+## 1. Read
+
+For each account, the tool sends only read-only AWS CLI commands to collect the information below. Items that cannot be read are not hidden; they are listed as failed to read (`조회 실패`).
+
+- **IAM**: Reads account-wide IAM details (`get-account-authorization-details`) and the current versions of attached AWS managed policies. Managed policy versions do not change, so they are stored in `cache/` and reused.
+- **Compute**: Reads roles for EC2 instances and for Lambda and ECS recorded in AWS Config. Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` include environment variable values with no option to exclude them. To keep secrets out of the tool, it reads these from AWS Config instead (only regions with Config enabled appear).
+- **CloudTrail**: Reads records of roles actually assumed over the last 7 days. It separates humans/other accounts from AWS services, keeps only counts, and does not store raw records.
+
+## 2. Calculate permissions
+
+The tool calculates actually allowed actions rather than relying on strings written in policies. For each user and role, it uses open-source `iam-lens` to combine attached policies, group policies, wildcards, `Deny`, and permissions boundaries.
+
+Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). SCPs, RCPs, and resource policies such as bucket or KMS key policies are not included.
+
+## 3. Find connections
+
+The tool finds connections where permissions carry over, including roles attached to EC2, Lambda, and ECS, as well as cross-account paths.
+
+- **assume**: Connects only when both the trust policy and the caller's permissions allow it.
+- **PassRole**: Connects only when the caller can `iam:PassRole` that role, the role's trust policy allows that service, and the action to run the service (for example, `cloudformation:CreateStack` for CloudFormation) is also allowed. It checks the `iam:PassedToService` condition and targets 7 services (CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions).
+- **Paths to admin**: Follows the connections above to find the shortest path to a role with admin permissions (BFS). It looks for an unconditional path first. If none exists, it marks a conditional path as "only when conditions match".
+
+## 4. Rate risk
+
+The screen is in Korean; these are the labels in English (즉시 확인, 확인 권장, 추후 확인, 탐지 없음).
+
+Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `iam-lanternfish.mjs`, and their names and descriptions are in `rules.json`.
+
+| Risk level | Criteria |
+| --- | --- |
+| Check immediately | Has admin-level permissions (admin, nearly all permissions, unrestricted IAM policy changes, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>GitHub Actions trust policy has no repository restriction (`sub`)<br>Policy contents cannot be read |
+| Review recommended | Has the admin-level permissions or path above, without compute or external connections<br>Reads secrets or SSM parameters without target restrictions<br>Assumable by an external account without conditions |
+| Review later | Assumable by an external account with conditions (`Review recommended` if it has admin-level permissions)<br>Assumable by 5 or more principals (`Review recommended` if it has admin-level permissions)<br>Unused for more than 90 days (from IAM `RoleLastUsed`) |
+| No findings | Does not match the criteria above (does not mean it is safe) |
+
+## 5. Compare with the previous run
+
+Each risk item gets a unique ID (criterion + user/role + evidence) to compare with the previous run and show new and resolved risks. Accounts that could not be read this time are excluded from the comparison. Unread items must not appear as "resolved".
+
+## Safeguards against errors
+
+- **Unreadable policies are raised to `Check immediately`**: They are not treated as having no permissions. This was added after a role deleted mid-read once came back as "no risk".
+- **Empty conditions (`"Condition": {}`) are treated the same as no conditions**: This was fixed after an empty condition was once misclassified as "conditional". Both cases above have automated tests.
+- **Verified with AWS Policy Simulator**: In a comparison of 2,052 cases in a single real account, 0 cases were reported as not allowed when actually allowed. The 11 cases reported as allowed when actually not allowed were fixed by filtering out invalid resource-action combinations. In a later sample of 479 cases, 1 was reported as allowed when it was not. Conditional permissions are excluded from this comparison and shown as "only when conditions match".
+
+## Permissions
+
+Only the IAM read permissions are required. If the remaining permissions are missing, only those sections are listed as failed to read. `sts:GetCallerIdentity` requires no extra permissions.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetAccountAuthorizationDetails",
+        "iam:ListAccountAliases",
+        "iam:ListPolicies",
+        "iam:GetPolicyVersion",
+        "ec2:DescribeInstances",
+        "cloudtrail:LookupEvents",
+        "config:DescribeConfigurationRecorderStatus",
+        "config:SelectResourceConfig"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+## Code layout
+
+| Path | Role |
+| --- | --- |
+| `iam-lanternfish.mjs` | Reading, calculation, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `rules.json` | Names and descriptions of rating criteria |
+| `view.html` | Screen template; data is inserted here to make `map.html` |
+| `demo/` | Fictional company data and mock `aws` CLI |
+| `test/` | Runs the actual tool with the fictional company data to check results |

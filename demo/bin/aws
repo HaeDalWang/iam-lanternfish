@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+// 가짜 aws CLI. 가상 회사 두 계정의 응답을 돌려준다. 네트워크를 쓰지 않는다.
+import { accounts, policyDocs } from '../acme.mjs'
+
+const args = process.argv.slice(2)
+const opt = (name) => args[args.indexOf(name) + 1]
+const account = accounts(process.env.DEMO_STEP)[opt('--profile')]
+const region = opt('--region')
+const answer = {
+  'get-caller-identity': () => ({ Account: account.id }),
+  'list-account-aliases': () => ({ AccountAliases: [opt('--profile')] }),
+  'get-account-authorization-details': () => account.iam,
+  // DEMO_LOST=정책이름: 읽는 도중 그 정책이 사라진 상황을 만든다
+  'list-policies': () => policyDocs.filter((p) => p.PolicyName !== process.env.DEMO_LOST).map(({ Arn, PolicyName, DefaultVersionId }) => ({ Arn, PolicyName, DefaultVersionId })),
+  'get-policy-version': () => ({ PolicyVersion: { Document: policyDocs.find((p) => p.Arn === opt('--policy-arn')).Document } }),
+  'describe-instances': () => account.ec2[region] ?? [],
+  'lookup-events': () => (account.trail[region] ?? []).filter((e) => e.eventName === opt('--lookup-attributes').split('AttributeValue=')[1]).map((e) => JSON.stringify(e)),
+  'describe-configuration-recorder-status': () => ({ ConfigurationRecordersStatus: [{ recording: region in account.config }] }),
+  'select-resource-config': () => ({ Results: account.config[region][opt('--expression').includes('Lambda') ? 'lambda' : 'ecs'].map((r) => JSON.stringify(r)) }),
+}[args[1]]
+if (!answer || !account) { console.error(`demo aws: ${args.slice(0, 2).join(' ')} not supported`); process.exit(1) }
+process.stdout.write(JSON.stringify(answer()))

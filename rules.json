@@ -1,0 +1,109 @@
+{
+ "GROUPS": [
+  {
+   "title": "점검 실패",
+   "rules": [
+    "policy-unread"
+   ]
+  },
+  {
+   "title": "강한 권한",
+   "rules": [
+    "power-admin",
+    "power-broad",
+    "power-secrets"
+   ]
+  },
+  {
+   "title": "권한 상승 가능",
+   "rules": [
+    "path-admin",
+    "power-escalate",
+    "power-passrole"
+   ]
+  },
+  {
+   "title": "외부 접근 가능",
+   "rules": [
+    "trust-anyone",
+    "trust-external",
+    "trust-github",
+    "trust-external-cond"
+   ]
+  },
+  {
+   "title": "사용 현황",
+   "rules": [
+    "many-callers",
+    "unused"
+   ]
+  }
+ ],
+ "RULES": {
+  "power-admin": {
+   "title": "계정 전체 관리자 권한",
+   "why": "이 계정의 모든 작업을 수행할 수 있습니다.",
+   "tag": "관리자"
+  },
+  "power-broad": {
+   "title": "IAM 제외 거의 모든 권한",
+   "why": "IAM 권한 변경을 제외한 거의 모든 작업을 수행할 수 있습니다 (PowerUserAccess 수준).",
+   "tag": "IAM 제외 거의 모든 권한"
+  },
+  "power-secrets": {
+   "title": "시크릿·SSM 파라미터 전체 읽기",
+   "why": "Secrets Manager 시크릿이나 SSM 파라미터를 대상 제한 없이 읽을 수 있습니다.",
+   "tag": "시크릿·SSM 파라미터 전체 읽기"
+  },
+  "path-admin": {
+   "title": "관리자로 권한 상승 가능",
+   "why": "지금은 관리자가 아니지만 다른 Role을 assume하거나 AWS 서비스에 PassRole해 관리자 권한을 얻을 수 있습니다.",
+   "tag": "관리자까지"
+  },
+  "power-escalate": {
+   "title": "IAM 정책 무제한 변경",
+   "why": "IAM 정책을 대상 제한 없이 바꿀 수 있어 자신의 권한을 직접 올릴 수 있습니다.",
+   "tag": "IAM 변경"
+  },
+  "power-passrole": {
+   "title": "대상 제한 없는 PassRole",
+   "why": "어떤 Role이든 AWS 서비스에 PassRole할 수 있습니다.",
+   "tag": "PassRole 무제한"
+  },
+  "trust-anyone": {
+   "title": "신뢰 정책 Principal이 *",
+   "why": "신뢰 정책의 Principal이 *로 설정되어 있습니다.",
+   "tag": "누구나 assume 가능"
+  },
+  "trust-external": {
+   "title": "조건 없는 외부 계정 assume",
+   "why": "점검 대상이 아닌 다른 AWS 계정이 ExternalId 등 조건 없이 assume할 수 있습니다.",
+   "tag": "외부 계정이 assume 가능"
+  },
+  "trust-github": {
+   "title": "GitHub Actions 저장소 미제한",
+   "why": "GitHub Actions 저장소 제한(sub 조건)이 없어 어느 저장소에서나 assume할 수 있습니다.",
+   "tag": "모든 GitHub 저장소가 assume 가능"
+  },
+  "trust-external-cond": {
+   "title": "조건부 외부 계정 assume",
+   "why": "점검 대상이 아닌 다른 AWS 계정이 조건을 충족하면 assume할 수 있습니다.",
+   "tag": "외부 계정이 조건부 assume 가능"
+  },
+  "many-callers": {
+   "title": "5개 이상 주체가 assume 가능",
+   "why": "이 Role을 assume할 수 있는 사용자·Role이 5개 이상입니다.",
+   "tag": "주체가 assume 가능"
+  },
+  "unused": {
+   "title": "90일 이상 미사용",
+   "why": "90일 넘게 사용 기록이 없습니다.",
+   "tag": "90일 이상 미사용"
+  },
+  "policy-unread": {
+   "title": "정책을 읽지 못해 권한 계산 불가",
+   "why": "붙은 정책의 내용을 읽지 못해 권한을 계산하지 못했습니다. 실제 권한은 화면에 표시된 것보다 클 수 있으니 다시 점검하세요.",
+   "tag": "권한 계산 불가"
+  }
+ }
+}

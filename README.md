@@ -1,0 +1,99 @@
+# iam-lanternfish
+
+**Who can reach admin access in your AWS accounts?**
+
+A command-line tool that reads IAM across multiple AWS accounts and outputs a single HTML file. It installs no servers, databases, or agents. It sends only read commands to AWS.
+
+[한국어](README.ko.md) · [Live demo](https://haedalwang.github.io/iam-lanternfish/demo/) · [How it works](docs/how-it-works.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/map-dark.png">
+  <img src="docs/img/map.png" alt="Map showing a privilege escalation path from an external account to admin">
+</picture>
+
+The real tool computed this screen from made-up data: 2 accounts of a fictional company, acme. An external partner account (`777788889999`) can enter through the `partner-support` Role with no conditions. From there it is 2 steps to admin: assume the CDK deploy Role, then PassRole to CloudFormation.
+
+## Why I built this
+
+I have responded to a security incident. It taught me how delicate that work is. What matters most is a view you can decide from: being able to check what is true. This tool aims for judgments that are clear, correct, and fast.
+
+## What it shows
+
+The output has 3 views. All three share the same selection.
+
+- **Map** (default): Connects who uses a Role, which Role it is, and why it is risky with lines.
+- **Key questions**: Directly answers 5 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?"
+- **Table**: Shows one row per Role with the risks it triggers.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/ask-dark.png">
+  <img src="docs/img/ask.png" alt="Key questions view answering who can use admin privileges by showing paths">
+</picture>
+
+- Instead of checking raw policy text, it evaluates effectively allowed actions by accounting for wildcards, Deny, and permission boundaries. It uses open-source `iam-lens` for evaluation.
+- Chains assume and PassRole to show step-by-step paths to admin. It also connects cross-account paths and Roles attached to EC2, Lambda, and ECS.
+- Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
+- Unreadable data is never hidden; it is listed as failed to read ("조회 실패"). If policy content cannot be read, the Role is raised at the highest severity.
+
+## Quick start
+
+Requires Node.js 22 or later. To read your own accounts you also need AWS CLI v2 and a signed-in profile for each account. The permissions it needs are in [Permissions](docs/how-it-works.md#permissions).
+
+```sh
+git clone https://github.com/HaeDalWang/iam-lanternfish
+cd iam-lanternfish
+npm ci --ignore-scripts
+
+# Try the demo without an AWS account, then open docs/demo/index.html in a browser
+npm run demo
+
+# Your account (comma-separated for multiple profiles)
+node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+```
+
+The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser.
+
+## Output files
+
+| File | Purpose |
+| --- | --- |
+| `map.html` | Output for humans to read. Makes no external requests. |
+| `findings.json` | Output for AI agents or scripts to read. |
+| `map.json` | Full data. |
+
+## How accurate is it
+
+2,052 cases were compared against the AWS Policy Simulator in one real AWS account. There were **0** cases where it said "not allowed" when the action was actually allowed. All 11 cases where it said "allowed" when it was not were actions that cannot be used on that resource, and the tool was fixed to filter them out.
+
+After the fix, a separate sample of 479 cases had 0 false "not allowed" results and 1 false "allowed" result. Conditional permissions are not judged as allowed or denied; they are labeled as conditional.
+
+## What it does not do yet
+
+- Does not account for SCPs or RCPs. Permissions blocked by them may still appear as allowed.
+- Does not account for resource policies such as those on buckets or KMS keys. Access allowed only through resource policies is omitted.
+- Privilege escalation detection only finds assume and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
+- Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
+- Does not check access key age.
+- Lambda and ECS connections only appear in regions where AWS Config is enabled.
+- Multiple accounts, Lambda/ECS connections, and permission boundaries have not been tested in real accounts yet. The first two have only been tested with synthetic data.
+- The UI and the messages in `findings.json` are in Korean only.
+
+## Security
+
+- **Read-only**: Sends only read commands to AWS. The generated HTML makes no external requests. Required permissions are listed in [Permissions](docs/how-it-works.md#permissions).
+- **No secrets collected**: Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` contain environment variable values with no option to exclude them. To prevent secrets from entering the tool, those APIs are not called and AWS Config is read instead.
+- **Handle output carefully**: The `out/` folder contains your accounts' attack paths as-is. Do not commit it or upload it to a public link.
+
+## When another tool fits better
+
+| Tool | Best when you want to |
+| --- | --- |
+| [PMapper](https://github.com/nccgroup/PMapper) | Generate a privilege escalation graph as an SVG |
+| [awspx](https://github.com/ReversecLabs/awspx) | Explore permission relationships in a web UI (requires Docker) |
+| [Cartography](https://github.com/cartography-cncf/cartography) | Collect non-IAM assets alongside IAM into Neo4j |
+| [iam-lens](https://github.com/act-security-labs/iam-lens) | Check individual requests from the command line (used by this tool for evaluation) |
+| [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | Use an official AWS tool to check who can access a specific resource |
+
+## License
+
+AGPL-3.0-or-later. The libraries it uses for evaluation, `iam-lens` and `iam-collect`, are AGPL.
