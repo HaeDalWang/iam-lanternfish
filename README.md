@@ -25,14 +25,17 @@ npm ci --ignore-scripts
 # Try the demo without an AWS account, then open docs/demo/index.html in a browser
 npm run demo
 
-# Your account (comma-separated for multiple profiles)
+# Your account
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1 --lang en
+
+# Several accounts at once: one profile per account, separated by commas. Paths between accounts show up too
+node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast-2,us-east-1 --lang en
 
 # All options
 node iam-lanternfish.mjs --help --lang en
 ```
 
-The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser. The default language is Korean; `--lang en` or the menu at the top of the screen switches to English.
+The tool prints the result paths when it finishes. If one profile fails, the others are still read, and the end of the output says which profile failed and why. Open `out/<run time>/map.html` in a browser. The default language is Korean; `--lang en` or the menu at the top of the screen switches to English.
 
 ## Why I built this
 
