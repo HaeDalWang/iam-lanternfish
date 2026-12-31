@@ -1,0 +1,46 @@
+{
+ "Version": "2012-10-17",
+ "Statement": [
+  {
+   "Sid": "Excerpt",
+   "Effect": "Allow",
+   "Action": [
+    "codebuild:BatchGet*",
+    "codebuild:List*",
+    "dynamodb:BatchGet*",
+    "dynamodb:Describe*",
+    "dynamodb:Get*",
+    "dynamodb:List*",
+    "dynamodb:Query",
+    "dynamodb:Scan",
+    "ec2:Describe*",
+    "ec2:Get*",
+    "ecs:Describe*",
+    "ecs:List*",
+    "iam:Get*",
+    "iam:List*",
+    "kms:Describe*",
+    "kms:Get*",
+    "kms:List*",
+    "lambda:Get*",
+    "lambda:List*",
+    "logs:Describe*",
+    "logs:FilterLogEvents",
+    "logs:Get*",
+    "s3:DescribeJob",
+    "s3:Get*",
+    "s3:List*",
+    "secretsmanager:Describe*",
+    "secretsmanager:GetResourcePolicy",
+    "secretsmanager:List*",
+    "sqs:Get*",
+    "sqs:List*",
+    "sqs:Receive*",
+    "ssm:Describe*",
+    "ssm:Get*",
+    "ssm:List*"
+   ],
+   "Resource": "*"
+  }
+ ]
+}

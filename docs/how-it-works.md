@@ -49,10 +49,25 @@ Admin-level permissions are raised to `Check immediately` if they can be reached
 
 | Risk level | Criteria |
 | --- | --- |
-| Check immediately | Has admin-level permissions (admin, admin when conditions match, nearly all permissions, unrestricted IAM policy changes, can make itself admin, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>Trust policy for GitHub Actions or another shared external IdP (GitLab, Terraform Cloud, and others) does not restrict the organization<br>Any pod in an EKS cluster can assume it and it has admin-level permissions<br>Policy contents cannot be read |
-| Review recommended | Has the admin-level permissions or path above, without compute or external connections<br>Reads secrets or SSM parameters without target restrictions<br>Assumable by an external account without conditions<br>Assumable by any pod in an EKS cluster |
-| Review later | Assumable by an external account with conditions (`Review recommended` if it has admin-level permissions)<br>Assumable by 5 or more principals (`Review recommended` if it has admin-level permissions)<br>Unused for more than 90 days (from IAM `RoleLastUsed`) |
+| Check immediately | Has admin-level permissions (admin, admin when conditions match, nearly all permissions, unrestricted IAM policy changes, can make itself admin, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>Trust policy for GitHub Actions or another shared external IdP (GitLab, Terraform Cloud, and others) does not restrict the organization<br>Any pod in an EKS cluster can assume it and it has admin-level permissions<br>Reads all data without conditions, and is attached to compute or assumable externally without conditions<br>Policy contents cannot be read |
+| Review recommended | Has the admin-level permissions or path above, without compute or external connections<br>Reads secrets or SSM parameters without target restrictions<br>Reads all data, without compute or external connections<br>Reads secrets written in settings, and is attached to compute or assumable externally without conditions<br>Assumable by an external account without conditions<br>Assumable by any pod in an EKS cluster |
+| Review later | Reads secrets written in settings, without compute or external connections<br>Assumable by an external account with conditions (`Review recommended` if it has admin-level permissions)<br>Assumable by 5 or more principals (`Review recommended` if it has admin-level permissions)<br>Unused for more than 90 days (from IAM `RoleLastUsed`) |
 | No findings | Does not match the criteria above (does not mean it is safe) |
+
+### Permissions that read data
+
+The tool looks at which actions are allowed without a target restriction, not at policy names such as `ReadOnlyAccess`. Actions that need a condition are shown as "only when conditions match".
+
+| Finding | Actions |
+| --- | --- |
+| Downloads all data | `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`, `Query`, `GetItem`, `BatchGetItem`, `PartiQLSelect`, `sqs:ReceiveMessage`, `logs:GetLogEvents`, `FilterLogEvents`, or both `logs:StartQuery` and `GetQueryResults` |
+| Reads secrets written in settings | `lambda:ListFunctions`, `GetFunction`, `GetFunctionConfiguration`, `ListVersionsByFunction`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`, `DescribeLaunchTemplateVersions`, `GetLaunchTemplateData`, `codebuild:BatchGetProjects` |
+
+- `ViewOnlyAccess` and `SecurityAudit` match "Reads secrets written in settings" too, because a password written in an environment variable or in user data is visible to them.
+- A Role that only has `s3:GetObject` blocked can still download by version ID with `s3:GetObjectVersion` ([GetObject API documentation](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). It is shown as "only GetObject is blocked; downloads by version ID still work".
+- If only bucket ARNs (`arn:aws:s3:::*`) are blocked, an S3 access point may still allow reading. Whether one exists is not read, so this is shown as "only when conditions match".
+- Ways to read data with actions outside the table are not found.
+- Bucket policies and KMS key policies are not read. If they block access, the download may not work in practice.
 
 ### OIDC trust policies
 
@@ -113,6 +128,7 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | --- | --- |
 | `iam-lanternfish.mjs` | Reading, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
 | `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
+| `exposure.mjs` | Judges what leaks if a principal is taken over |
 | `store.mjs` | Stores the IAM data for `iam-lens` to read |
 | `trust.mjs` | Judges OIDC trust policies |
 | `text.json`, `text.mjs` | Every message on the screen, in the terminal, and in the output files (Korean and English). A test fails if one side is missing. |

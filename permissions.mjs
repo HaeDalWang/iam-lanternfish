@@ -50,6 +50,8 @@ export const ANY_NAME = '\u0001'.repeat(64)
 export function coversAll(pattern, template, principal, strict) {
   if (/^\*+$/.test(pattern)) return true
   if (template === '*') return false
+  // 로그 그룹 ARN은 끝에 :*를 붙여 적는 것이 보통이다
+  if (!template.includes(':log-stream:')) pattern = pattern.replace(/(:log-group:[^:]+):\*$/, '$1')
   const [, partition, , , account] = principal.split(':')
   const known = { Partition: partition, Account: account, ...(!strict && { Region: fields(pattern)[3].replaceAll('*', ANY_NAME) }) }
   return arnOverlap(pattern, template.replace(/\$\{([^}]*)\}/g, (_, k) => known[k] ?? ANY_NAME))
@@ -110,7 +112,10 @@ export async function permissions(client, arn) {
       const all = whole(d, st)
       if (!list(on).length || (st.NotResource && !all.length)) continue
       const denied = list(deniesOf[action]).filter(([, s]) => !conditionOf(s)).flatMap(([, s]) => whole(d, s, true))
-      if (all.some((t) => !denied.includes(t))) conditional ? maybe.set(action, condition) : anywhere.add(action)
+      const open = all.filter((t) => !denied.includes(t))
+      // 버킷 쪽 ARN을 모두 막아도 S3 액세스 포인트로는 될 수 있다. 액세스 포인트가 있는지는 읽지 않으므로 조건부로 본다.
+      if (open.length && open.every((t) => t.includes(':accesspoint'))) maybe.set(action, condition ?? UNSURE)
+      else if (open.length) conditional ? maybe.set(action, condition) : anywhere.add(action)
       const service = action.split(':')[0]
       const level = d?.level ?? 'Unknown'
       const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
@@ -157,5 +162,5 @@ export async function permissions(client, arn) {
   const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
   const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
     ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
-  return { can, passTo, allows, scopes, anywhere, broad, admin, ifCondition, denies }
+  return { can, passTo, allows, scopes, anywhere, maybe, broad, admin, ifCondition, denies }
 }

@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
+import { CONFIG, DATA, files, reads, readsText } from './exposure.mjs'
 import { ANY_NAME, ESCALATE, conditionOf, coversAll, details, fields, list, overlap, permissions } from './permissions.mjs'
 import { openStore, saveAccount } from './store.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
@@ -215,12 +216,17 @@ const powersOf = (p) => p.admin ? ['admin'] : [
   p.ifCondition && !ESCALATE.some((a) => p.anywhere.has(a)) && 'admin-cond',
   p.anywhere.has('iam:PassRole') && 'passrole',
   SECRETS.some((a) => p.anywhere.has(a)) && 'secrets',
+  // 조건이 맞을 때만 읽는 것은 '조건이 맞을 때 관리자'에 이미 들어 있으면 따로 내지 않는다
+  reads(p, DATA).some((r) => r.how === 'yes' || !p.ifCondition) && 'data',
+  reads(p, CONFIG).some((r) => r.how === 'yes' || !p.ifCondition) && 'config-secrets',
 ].filter(Boolean)
+/** 권한마다 [보통, 컴퓨트에 붙어 있거나 조건 없이 열려 있을 때]의 위험도. 여기 없으면 관리자에 가까운 권한이다. */
+const LEVEL = { secrets: ['medium', 'medium'], data: ['medium', 'high'], 'config-secrets': ['low', 'medium'] }
 
 // 화면에 나오는 순서. 이름과 설명은 text.json의 rule.*
 const ORDER = [
   'policy-unread',
-  'power-admin', 'power-admin-cond', 'power-broad', 'power-secrets',
+  'power-admin', 'power-admin-cond', 'power-broad', 'power-secrets', 'power-data', 'power-config-secrets',
   'path-admin', 'power-raise', 'power-escalate', 'power-passrole',
   'trust-anyone', 'trust-external', 'trust-github', 'trust-oidc', 'trust-eks', 'trust-external-cond',
   'many-callers', 'unused',
@@ -240,7 +246,7 @@ for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g
     serviceLinked: x.Path.startsWith('/aws-service-role/'), created: x.CreateDate, lastUsed: x.RoleLastUsed?.LastUsedDate,
     policies: [...x.AttachedManagedPolicies.map((a) => ({ name: a.PolicyName })), ...(x.RolePolicyList ?? x.UserPolicyList ?? []).map((a) => ({ name: a.PolicyName, inline: true }))],
     groups: x.GroupList, boundary: x.PermissionsBoundary?.PermissionsBoundaryArn,
-    trusts: [], powers: powersOf(p), can: p.admin ? [] : p.can, denies: p.denies, recent: assumed[x.Arn],
+    trusts: [], powers: powersOf(p), files: files(p), can: p.admin ? [] : p.can, denies: p.denies, recent: assumed[x.Arn],
   }
   for (const st of x.RoleName ? list(x.AssumeRolePolicyDocument.Statement) : []) {
     if (st.Effect !== 'Allow') continue
@@ -446,8 +452,11 @@ for (const p of principals) {
   const open = opened.size > 0 || outside.some((t) => !t.condition) || p.trusts.some((t) => t.who === '*' && !t.condition)
   if (unread.has(p.arn)) add('high', 'policy-unread', unread.get(p.arn))
   for (const w of p.powers) {
-    const cause = ['raise', 'admin-cond'].includes(w) ? raised[p.arn] : undefined
-    add(w !== 'secrets' && (attached.length || open) ? 'high' : 'medium', `power-${w}`, cause || servers ? joined([cause, servers].filter(Boolean), ' · ') : undefined, '')
+    const read = { data: DATA, 'config-secrets': CONFIG }[w]
+    const { onlyIf, text } = read ? readsText(perms.get(p.arn), read) : {}
+    const cause = text ?? (['raise', 'admin-cond'].includes(w) ? raised[p.arn] : undefined)
+    const [usual, exposed] = LEVEL[w] ?? ['medium', 'high']
+    add(!onlyIf && (attached.length || open) ? exposed : usual, `power-${w}`, cause || servers ? joined([cause, servers].filter(Boolean), ' · ') : undefined, '')
   }
   if (p.path) add(attached.length || open ? 'high' : 'medium', 'path-admin', say(p.path.some((h) => h.conditional) ? 'evidence.steps-cond' : 'evidence.steps', { n: p.path.length }), '')
   for (const t of p.trusts) {

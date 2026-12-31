@@ -1,0 +1,34 @@
+{
+ "Version": "2012-10-17",
+ "Statement": [
+  {
+   "Sid": "Excerpt",
+   "Effect": "Allow",
+   "Action": [
+    "codebuild:ListBuilds*",
+    "codebuild:ListProjects",
+    "dynamodb:DescribeTable",
+    "dynamodb:ListTables",
+    "ec2:DescribeInstance*",
+    "ec2:DescribeLaunchTemplateVersions",
+    "ec2:DescribeLaunchTemplates",
+    "ecs:Describe*",
+    "ecs:List*",
+    "iam:GetAccountSummary",
+    "iam:GetLoginProfile",
+    "iam:List*",
+    "lambda:GetPolicy",
+    "lambda:List*",
+    "logs:Describe*",
+    "s3:ListAllMyBuckets",
+    "s3:ListBucket",
+    "sqs:GetQueueAttributes",
+    "sqs:GetQueueUrl",
+    "sqs:ListQueues",
+    "ssm:ListAssociations",
+    "ssm:ListDocuments"
+   ],
+   "Resource": "*"
+  }
+ ]
+}

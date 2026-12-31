@@ -77,7 +77,7 @@ Run `node --test test/leave-org.test.mjs`. It should fail because the first list
 
   `p.anywhere` also counts "every bucket" (`arn:aws:s3:::*`) as no limit. It does **not** hold actions that need a condition such as MFA. If your rule leaves those out, add that to "What it does not do yet" in both READMEs. Full admins get only the admin rule, so they never reach your line.
 - `ORDER` lists the rules in the order the screen shows them, from most to least important. Add `'power-leave-org'` next to a rule of similar weight. The name is `power-` plus the name you used in `powersOf`.
-- **Risk level:** search for ``add(w !== 'secrets'``. A `power-` rule is `medium`, and becomes `high` when the principal is attached to compute or open to outsiders. That fits permissions close to admin. If yours is weaker, keep it at `medium` there, as `secrets` does. If everything is red, nobody can decide.
+- `LEVEL` holds the risk level of weaker rules: first the usual level, then the level when the principal is attached to compute or open to outsiders. A rule that is not listed is `medium` and `high`, which fits permissions close to admin. If yours is weaker, add a line. If everything is red, nobody can decide.
 - `view.html` shows a new rule by itself in the map and in the details. Its lists `HOT` (more important rules) and the chips in the table are chosen by hand; leave them unless the rule belongs there.
 
 Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin are built from `hops` in `iam-lanternfish.mjs`.
