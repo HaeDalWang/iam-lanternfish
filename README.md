@@ -55,7 +55,7 @@ The output has 3 views. All three share the same selection.
 </picture>
 
 - Instead of checking raw policy text, it evaluates effectively allowed actions by accounting for wildcards, Deny, and permission boundaries. It uses open-source `iam-lens` for evaluation.
-- Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
+- Chains assume, IAM changes, PassRole, and changes to existing resources to show step-by-step paths to admin. In a made-up account it finds all 93 AWS paths published at [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud); 37 of them are shown as "only when conditions match" ([how this is counted](docs/how-it-works.md#published-paths)). Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
 - Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
 - Finds who can download every S3 file, DynamoDB table, SQS message, or log, and who can see secrets written in environment variables. It goes by allowed actions, so `ReadOnlyAccess`, `ViewOnlyAccess`, and a Role with only `s3:GetObject` blocked each get a different answer.
 - Shows the age and last use of each user's active access keys, flags keys older than 90 days, and flags a root user key as check immediately.
@@ -86,10 +86,11 @@ You can run the same kind of comparison on your own account with `npm run compar
 
 - Does not account for SCPs or RCPs. Permissions blocked by them may still appear as allowed.
 - Does not account for resource policies such as those on buckets or KMS keys. Access allowed only through resource policies is omitted.
-- Privilege escalation detection only finds assume, 13 IAM change actions plus creating a new user or Role, and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
+- Privilege escalation detection follows the 93 paths at pathfinding.cloud as of 2026-12-31. Paths published later, or never published, are missed.
+- Resources such as CloudFormation stacks, CodeBuild projects, and SageMaker notebooks are not read. Whoever can change or run them is shown as gaining every Role that trusts that service, "only when conditions match", so harmless ones are shown too.
 - Does not find paths that become admin by detaching a policy that contains a Deny.
 - A download that a bucket policy or KMS key policy blocks may still appear under "Downloads all data". Other stores such as S3 directory buckets, RDS, and Redshift are not checked.
-- Entering compute over SSH or EC2 Instance Connect, or running commands in EKS pods, is not included. Whether the SSM agent or ECS Exec is on is not checked, so those paths are shown as "only when conditions match".
+- Entering a server with an SSH key already on it, or running commands in EKS pods, is not included. Whether the SSM agent or ECS Exec is on, or the SSH port is open for EC2 Instance Connect, is not checked, so those paths are shown as "only when conditions match".
 - For the root user, shows only whether an access key or signing certificate exists. Its age is not checked.
 - Lambda and ECS connections only appear in regions where AWS Config is on and records those types. Otherwise they are listed as failed to read.
 - EKS IRSA is shown from the service account written in the trust policy. Whether that pod is actually running is not checked.

@@ -39,11 +39,28 @@ Permissions written for resources that cannot use that action are excluded (for 
 The tool finds connections where permissions carry over, including roles attached to EC2, Lambda, ECS, and EKS, as well as cross-account paths.
 
 - **assume**: Connects only when both the trust policy and the caller's permissions allow it.
-- **PassRole**: Connects only when the caller can `iam:PassRole` that role, the role's trust policy allows that service, and the action to run the service (for example, `cloudformation:CreateStack` for CloudFormation) is also allowed. It checks the `iam:PassedToService` condition and targets 7 services (CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions).
+- **PassRole**: Connects only when the caller can `iam:PassRole` that role, the role's trust policy allows that service, and the action to run the service (for example, `cloudformation:CreateStack` for CloudFormation) is also allowed. It also checks the `iam:PassedToService` condition. `routes.mjs` lists the actions for each of the 19 services. If the path also needs something that must already exist and is not read (a Batch job queue, an ECS task definition, a second role), or one of the actions is allowed only with a condition, it is "only when conditions match".
 - **IAM changes**: A principal that can change another role's trust policy (`iam:UpdateAssumeRolePolicy`) or create another user's access key or password (`iam:CreateAccessKey`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`) can become that principal. The tool does not read whether a password already exists, so password changes are marked "only when conditions match".
-- **Running compute**: Entering EC2 through SSM (`ssm:SendCommand`, `ssm:StartSession`), changing Lambda code (`lambda:UpdateFunctionCode`), or running a command in an ECS container (`ecs:ExecuteCommand`) gives the role of that compute. Only compute that was actually read is connected. Whether the SSM agent or ECS Exec is on is not read, so these are "only when conditions match". For Lambda, the path is unconditional only if the caller can also run the changed function (`lambda:InvokeFunction`).
+- **Running compute**: Entering EC2 through SSM (`ssm:SendCommand`, `ssm:StartSession`) or EC2 Instance Connect (`ec2-instance-connect:SendSSHPublicKey`), changing its user data and restarting it (`ec2:ModifyInstanceAttribute` with `ec2:StartInstances` or `ec2:StopInstances`), deploying to it with CodeDeploy (`codedeploy:CreateDeployment` and `RegisterApplicationRevision`), changing Lambda code (`lambda:UpdateFunctionCode`), or running a command in an ECS container (`ecs:ExecuteCommand`) gives the role of that compute. Only compute that was actually read is connected. Whether the SSM agent or ECS Exec is on, whether the SSH port is open, and which servers CodeDeploy deploys to are not read, so these are "only when conditions match". For Lambda, the path is unconditional only if the caller can also run the changed function (`lambda:InvokeFunction`) or let another account run it (`lambda:AddPermission`).
+- **Resources that are not read**: Changing or running an existing CloudFormation stack, CodeBuild project, SageMaker notebook, Step Functions state machine, App Runner service, Glue development endpoint, Batch job, EC2 launch template, or Bedrock AgentCore resource gives its role without PassRole. The tool does not read which role each one uses, so every role in the account that trusts that service is connected as "only when conditions match".
 - **Making itself admin**: A principal that can change the policies of itself, or of a user or role it can move to through the connections above, can become admin. So can one that can create a new user or role and attach a policy to it.
 - **Paths to admin**: Follows the connections above to find the shortest path to a role with admin permissions (BFS). It looks for an unconditional path first. If none exists, it marks a conditional path as "only when conditions match".
+
+### Published paths
+
+`npm run coverage` counts how many of the 93 AWS paths at [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud) the tool finds. It makes one user or role per path with only the permissions that path needs, one admin role per service, and runs the real tool on that made-up account. It uses no network. `npm test` fails if the score drops.
+
+| Result | Paths | Meaning |
+| --- | --- | --- |
+| Without conditions | 56 | The listed permissions are enough |
+| Only when conditions match | 37 | Something that is not read must also be true, for example that a CodeBuild project uses that admin role |
+| Left out | 0 | |
+| Missed | 0 | |
+
+- The score covers these 93 paths only. It is not a promise that every way to become admin is found.
+- The path IDs, permissions, and services are copied into `tools/pathfinding/paths.json` (Apache-2.0, taken on 2026-12-31).
+- Two paths follow the AWS documentation where the source differs. For `batch-001`, the role must trust `ecs-tasks.amazonaws.com` ([AWS Batch](https://docs.aws.amazon.com/service-authorization/latest/reference/list_batch.html)), not `batch.amazonaws.com`. For `gamelift-001`, it must trust `gamelift.amazonaws.com` ([GameLift Servers](https://docs.aws.amazon.com/gameliftservers/latest/developerguide/setting-up-role.html)), not `ec2.amazonaws.com`.
+- For `cloudformation-003` and `cloudformation-004`, the tool looks at the StackSet administration role that is passed. Which execution role it can enter is found as an assume connection.
 
 ## 4. Rate risk
 
@@ -181,10 +198,12 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | `commands.mjs` | Writes the commands to respond, as text |
 | `exposure.mjs` | Judges what leaks if a principal is taken over |
 | `store.mjs` | Stores the IAM data for `iam-lens` to read |
+| `routes.mjs` | Which actions give the role of an AWS service |
 | `trust.mjs` | Judges OIDC trust policies |
 | `text.json`, `text.mjs` | Every message on the screen, in the terminal, and in the output files (Korean and English). A test fails if one side is missing. |
 | `view.html` | Screen template; data is inserted here to make `map.html` |
 | `demo/` | Fictional company data and mock `aws` CLI |
 | `demo/install-check.mjs` | Installs the packed tool into an empty folder and runs it to the end (`npm run test:install`) |
 | `tools/compare.mjs` | Compares permission results with the AWS Policy Simulator (`npm run compare`). Not part of the installed tool. |
+| `tools/coverage.mjs`, `tools/pathfinding/` | Counts how many published paths are found (`npm run coverage`), and the path list with its license |
 | `test/` | Runs the actual tool with the fictional company data to check results |

@@ -51,8 +51,9 @@ const SNAPSHOTS = ['ec2:ModifySnapshotAttribute', 'rds:ModifyDBSnapshotAttribute
 const STAY = ['iam:CreateAccessKey', 'iam:CreateUser', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile', 'iam:UpdateAssumeRolePolicy']
 const HIDE = ['cloudtrail:StopLogging', 'cloudtrail:DeleteTrail', 'cloudtrail:PutEventSelectors', 'guardduty:DeleteDetector', 'config:StopConfigurationRecorder']
 const DESTROY = ['s3:DeleteObject', 's3:DeleteObjectVersion', 'ec2:RunInstances', 'bedrock:InvokeModel']
-/** 돌고 있는 컴퓨트의 Role을 얻는 작업 */
-const TAKES = { EC2: ['ssm:SendCommand', 'ssm:StartSession'], Lambda: ['lambda:UpdateFunctionCode'], ECS: ['ecs:ExecuteCommand'] }
+/** 돌고 있는 컴퓨트의 Role을 얻는 작업. 묶어 둔 것은 다 있어야 한다. 사용자 데이터는 서버가 멈춰 있을 때만 바꿀 수 있고 켤 때 실행된다. */
+const TAKES = { EC2: ['ssm:SendCommand', 'ssm:StartSession', 'ec2-instance-connect:SendSSHPublicKey', ['ec2:ModifyInstanceAttribute', 'ec2:StartInstances'], ['ec2:ModifyInstanceAttribute', 'ec2:StopInstances'],
+  ['codedeploy:CreateDeployment', 'codedeploy:RegisterApplicationRevision']], Lambda: ['lambda:UpdateFunctionCode'], ECS: ['ecs:ExecuteCommand'] }
 
 const RANK = { yes: 0, cond: 1, unknown: 2 }
 const one = (p, a) => p.anywhere.has(a) ? { how: 'yes' } : p.partly.get(a) === false ? { how: 'yes', narrow: true }
@@ -73,7 +74,7 @@ const blocked = (documents, action) => naming(documents, action, 'Deny').some((s
 
 /**
  * p가 이 컴퓨트를 이용해 그 Role을 얻을 수 있는가: { action, conditional } | null.
- * SSM 에이전트와 ECS Exec이 켜져 있는지, 그 작업이 지금 돌고 있는지는 읽지 않으므로 조건부다.
+ * SSM 에이전트와 ECS Exec이 켜져 있는지, SSH 포트가 열려 있는지, CodeDeploy가 그 서버에 배포하는지는 읽지 않으므로 조건부다.
  */
 export function takes(p, c) {
   if (c.note) return null // 실행 역할은 컨테이너 안에서 쓸 수 없고, 다른 계정의 Role은 한 번 더 넘어가야 한다
@@ -82,14 +83,17 @@ export function takes(p, c) {
     const [, partition, , region] = c.arn.split(':')
     const documents = ['AWS-RunShellScript', 'AWS-RunPowerShellScript', someName('*')].map((name) => `arn:${partition}:ssm:${region}::document/${name}`)
       .concat(p.scopes('ssm:SendCommand').flatMap((s) => s.except ? [] : s.resources).filter((r) => r.includes(':document/')).map(someName))
-    const action = TAKES.EC2.find((a) => p.allows(a, c.arn) && (a !== 'ssm:SendCommand' || documents.some((d) => p.allows(a, d))))
-    return action ? { action, conditional: true } : null
+    // CodeDeploy 권한의 대상은 서버가 아니라 배포 그룹이다
+    const on = (a) => p.allows(a, a.startsWith('codedeploy:') ? undefined : c.arn)
+    const action = TAKES.EC2.find((a) => [a].flat().every(on) && (a !== 'ssm:SendCommand' || documents.some((d) => p.allows(a, d))))
+    return action ? { action: [action].flat()[0], conditional: true } : null
   }
   if (c.type === 'ECS') return p.allows(TAKES.ECS[0]) ? { action: TAKES.ECS[0], conditional: true } : null
   if (c.type !== 'Lambda') return null
   const code = p.allows(TAKES.Lambda[0], c.arn)
-  // 바꾼 코드는 함수가 실행되어야 돈다. 직접 실행할 수 없으면 누가 부를 때까지 기다려야 한다.
-  return code ? { action: TAKES.Lambda[0], conditional: code.every(Boolean) || !p.allows('lambda:InvokeFunction', c.arn)?.includes(undefined) } : null
+  // 바꾼 코드는 함수가 실행되어야 돈다. 직접 실행하거나 자기 계정이 실행하게 허용할 수 없으면 누가 부를 때까지 기다려야 한다.
+  const canRun = ['lambda:InvokeFunction', 'lambda:AddPermission'].some((a) => p.allows(a, c.arn)?.includes(undefined))
+  return code ? { action: TAKES.Lambda[0], conditional: code.every(Boolean) || !canRun } : null
 }
 
 /**

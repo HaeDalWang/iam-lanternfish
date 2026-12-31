@@ -13,6 +13,7 @@
     "commands.mjs",
     "exposure.mjs",
     "permissions.mjs",
+    "routes.mjs",
     "store.mjs",
     "trust.mjs",
     "text.json",
@@ -26,7 +27,8 @@
     "test": "node --test",
     "demo": "node demo/build.mjs",
     "test:install": "node demo/install-check.mjs",
-    "compare": "node tools/compare.mjs"
+    "compare": "node tools/compare.mjs",
+    "coverage": "node tools/coverage.mjs"
   },
   "dependencies": {
     "@actsecurity/iam-collect": "0.1.244",
