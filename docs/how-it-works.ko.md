@@ -39,10 +39,10 @@ flowchart LR
 EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이 이어지는 연결을 찾습니다.
 
 - **assume**: 신뢰 정책과 호출하는 쪽 권한이 둘 다 허용할 때만 연결합니다.
-- **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인합니다. 서비스 19종에 필요한 작업은 `routes.mjs`에 있습니다. 읽지 않는 것(Batch 작업 대기열, ECS 작업 정의, 다른 Role 등)이 이미 있어야 하거나(ECS 클러스터는 있다고 봅니다), 필요한 작업 가운데 조건이 붙은 것이 있으면 "조건이 맞을 때만"으로 표시합니다.
+- **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인합니다. 서비스 19종에 필요한 작업은 `routes.mjs`에 있습니다. 도구가 조회하지 않는 리소스(Batch 작업 대기열, ECS 작업 정의, 다른 Role 등)가 이미 있어야 하거나 필요한 작업에 조건이 붙어 있으면 "조건이 맞을 때만"으로 표시합니다. 단, ECS 클러스터는 있다고 봅니다.
 - **IAM 변경**: 다른 Role의 신뢰 정책을 바꾸거나(`iam:UpdateAssumeRolePolicy`) 다른 사용자의 액세스 키·비밀번호를 만들 수 있으면(`iam:CreateAccessKey`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`) 그 주체로 넘어갈 수 있다고 봅니다. 비밀번호가 이미 있는지는 읽지 않으므로 비밀번호 쪽은 "조건이 맞을 때만"으로 표시합니다.
-- **돌고 있는 컴퓨트**: EC2에 SSM(`ssm:SendCommand`, `ssm:StartSession`)이나 EC2 Instance Connect(`ec2-instance-connect:SendSSHPublicKey`)로 들어가거나, 다음에 켜질 때 실행되는 사용자 데이터를 바꾸거나(`ec2:ModifyInstanceAttribute`), CodeDeploy로 배포하거나(`codedeploy:CreateDeployment`와 `RegisterApplicationRevision`), Lambda 코드를 바꾸거나(`lambda:UpdateFunctionCode`), ECS 컨테이너에서 명령을 실행하면(`ecs:ExecuteCommand`) 그 컴퓨트의 Role을 얻습니다. 실제로 읽은 컴퓨트만 연결합니다. SSM 에이전트와 ECS Exec이 켜져 있는지, SSH 포트가 열려 있는지, 서버가 멈췄다 켜지는지, CodeDeploy가 어느 서버에 배포하는지는 읽지 않으므로 "조건이 맞을 때만"입니다. Lambda는 바꾼 함수를 직접 실행하거나(`lambda:InvokeFunction`) 다른 계정이 실행하게 허용할 수도 있을 때(`lambda:AddPermission`)만 조건 없는 길로 봅니다.
-- **읽지 않는 리소스**: 이미 있는 CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북, Step Functions 상태 머신, App Runner 서비스, Glue 개발 엔드포인트, Batch 작업, EC2 시작 템플릿, Bedrock AgentCore 리소스를 바꾸거나 실행하면 PassRole 없이도 그 Role을 얻습니다. 각각 어떤 Role을 쓰는지는 읽지 않으므로, 그 서비스를 신뢰하는 같은 계정의 Role을 모두 "조건이 맞을 때만"으로 연결합니다.
+- **돌고 있는 컴퓨트**: EC2에 SSM(`ssm:SendCommand`, `ssm:StartSession`)이나 EC2 Instance Connect(`ec2-instance-connect:SendSSHPublicKey`)로 들어가거나, 다음에 켜질 때 실행되는 사용자 데이터를 바꾸거나(`ec2:ModifyInstanceAttribute`), CodeDeploy로 배포하거나(`codedeploy:CreateDeployment`와 `RegisterApplicationRevision`), Lambda 코드를 바꾸거나(`lambda:UpdateFunctionCode`), ECS 컨테이너에서 명령을 실행하면(`ecs:ExecuteCommand`) 그 컴퓨트의 Role을 얻습니다. 실제로 읽은 컴퓨트만 연결합니다. SSM 에이전트와 ECS Exec이 켜져 있는지, SSH 포트가 열려 있는지, 인스턴스가 중지됐다가 다시 시작되는지, CodeDeploy가 어느 서버에 배포하는지는 읽지 않으므로 "조건이 맞을 때만"입니다. Lambda는 바꾼 함수를 직접 실행하거나(`lambda:InvokeFunction`) 다른 계정이 실행하게 허용할 수도 있을 때(`lambda:AddPermission`)만 조건 없는 길로 봅니다.
+- **조회하지 않는 리소스**: 이미 있는 CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북, Step Functions 상태 머신, App Runner 서비스, Glue 개발 엔드포인트, Batch 작업, EC2 시작 템플릿, Bedrock AgentCore 리소스를 바꾸거나 실행하면 PassRole 없이도 그 Role을 얻습니다. 각각 어떤 Role을 쓰는지는 읽지 않으므로, 그 서비스를 신뢰하는 같은 계정의 Role을 모두 "조건이 맞을 때만"으로 연결합니다.
 - **자신을 관리자로 바꾸기**: 자기 자신이나 위 연결로 넘어갈 수 있는 사용자·Role의 정책을 바꿀 수 있으면 관리자가 될 수 있다고 봅니다. 새 사용자·Role을 만들고 정책을 붙일 수 있을 때도 같습니다.
 - **관리자까지의 경로**: 위 연결을 따라 관리자 권한이 있는 Role까지 가장 짧은 길을 찾습니다(BFS). 조건 없는 길을 먼저 찾고, 없으면 조건이 붙은 길을 "조건이 맞을 때만"으로 표시합니다.
 
@@ -53,7 +53,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 | 결과 | 경로 | 뜻 |
 | --- | --- | --- |
 | 조건 없이 찾음 | 56개 | 적힌 권한이면 된다고 봄. ECS 클러스터가 있는지, 대상 사용자에게 비밀번호가 이미 있는지는 따지지 않음 |
-| 조건이 맞을 때만 | 37개 | 읽지 않는 것도 맞아야 됨. 예: 어떤 CodeBuild 프로젝트가 그 관리자 Role을 쓰고 있어야 함 |
+| 조건이 맞을 때만 | 37개 | 도구가 조회하지 않는 리소스나 설정도 맞아야 함. 예: 어떤 CodeBuild 프로젝트가 그 관리자 Role을 쓰고 있어야 함 |
 | 제외 | 0개 | |
 | 놓침 | 0개 | |
 

@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T11:07:34.961Z",
+ "generatedAt": "2026-12-31T11:37:14.636Z",
  "lang": "ko",
  "accounts": [
   {
@@ -45,7 +45,7 @@
    "en": "Paths to admin follow the 93 AWS paths published at pathfinding.cloud (as of 2026-12-31): other ways in, such as an SSH key already on a server or entering an EKS pod, are not included"
   },
   {
-   "ko": "CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북처럼 읽지 않는 리소스는 어떤 Role을 쓰는지 모름: 그것을 바꾸거나 실행할 수 있으면 그 서비스를 신뢰하는 Role을 모두 '조건이 맞을 때만' 얻을 수 있다고 표시함",
+   "ko": "CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북처럼 조회하지 않는 리소스는 어떤 Role을 쓰는지 모름: 그것을 바꾸거나 실행할 수 있으면 그 서비스를 신뢰하는 Role을 모두 '조건이 맞을 때만' 얻을 수 있다고 표시함",
    "en": "Resources that are not read, such as CloudFormation stacks, CodeBuild projects, and SageMaker notebooks, may use any Role: whoever can change or run them is shown as gaining every Role that trusts that service, only when conditions match"
   },
   {
@@ -62,7 +62,7 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T110726",
+  "since": "2026-12-31T113710",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
