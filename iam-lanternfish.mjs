@@ -448,29 +448,45 @@ const defaultDocs = new Map(read.filter(Boolean).flatMap((g) => g.Policies.map((
  * 구성원이 없는 그룹과 권한 경계는 iam-lens로 계산할 주체가 없어서 정책 내용으로 판단한다.
  */
 function grantsIam(documents, arn) {
-  const statements = documents.flatMap((d) => list(d?.Statement))
-  const covering = (effect, action) => statements.filter((st) => st.Effect === effect
-    && list(st.Action ?? st.NotAction).some((a) => overlap(a.toLowerCase(), action.toLowerCase())) === !!st.Action
-    && templatesOf.get(action).some((t) => st.NotResource ? !list(st.NotResource).some((r) => coversAll(r, t, arn, effect === 'Allow')) : list(st.Resource).some((r) => coversAll(r, t, arn, effect === 'Deny'))))
-  const found = ESCALATE.flatMap((action) => {
-    const [allowed, denied] = [covering('Allow', action), covering('Deny', action)]
-    return !allowed.length || denied.some((st) => !conditionOf(st)) ? [] : [denied.length > 0 || allowed.every(conditionOf)]
-  })
+  const found = ESCALATE.map((action) => permits(documents, action, templatesOf.get(action), arn)).filter((x) => x !== undefined)
   return found.length ? found.every(Boolean) : undefined
 }
-const groupGrants = (g) => grantsIam([...g.AttachedManagedPolicies.map((a) => defaultDocs.get(a.PolicyArn)), ...list(g.GroupPolicyList).map((p) => p.PolicyDocument)], g.Arn)
+/** 이 정책들이 targets 가운데 하나를 전부 덮으며 그 작업을 허용하는가: false(조건 없이) | true(조건이 맞을 때) | undefined(아님) */
+function permits(documents, action, targets, arn) {
+  const statements = documents.flatMap((d) => list(d?.Statement))
+  const covers = (r, t, strict) => coversAll(arn.includes(':user/') ? r.replace(/\$\{aws:username\}/gi, arn.split('/').at(-1)) : r, t, arn, strict)
+  const covering = (effect) => statements.filter((st) => st.Effect === effect
+    && list(st.Action ?? st.NotAction).some((a) => overlap(a.toLowerCase(), action.toLowerCase())) === !!st.Action
+    && targets.some((t) => st.NotResource ? !list(st.NotResource).some((r) => covers(r, t, effect === 'Allow')) : list(st.Resource).some((r) => covers(r, t, effect === 'Deny'))))
+  const [allowed, denied] = [covering('Allow'), covering('Deny')]
+  return !allowed.length || denied.some((st) => !conditionOf(st)) ? undefined : denied.length > 0 || allowed.every(conditionOf)
+}
+/** 사용자·Role·그룹에 붙은 정책 문서 전부 */
+const documentsOf = (owners) => owners.flatMap((x) => [...x.AttachedManagedPolicies.map((a) => defaultDocs.get(a.PolicyArn)), ...list(x.RolePolicyList ?? x.UserPolicyList ?? x.GroupPolicyList).map((p) => p.PolicyDocument)])
+const groupGrants = (g) => grantsIam(documentsOf([g]), g.Arn)
+/** 권한 경계를 떼거나 바꾸는 방법: [작업, 대상, 확신할 수 없는가] */
+const unlocks = (to, boundary) => [
+  ...['Delete', 'Put'].map((verb) => [`iam:${verb}${to.type === 'role' ? 'Role' : 'User'}PermissionsBoundary`, to.arn]),
+  ...(boundary.includes('::aws:policy/') ? [] : [['iam:CreatePolicyVersion', boundary], ...(versions.get(boundary) > 1 ? [['iam:SetDefaultPolicyVersion', boundary, true]] : [])]),
+]
 /** p가 to의 정책을 바꿀 수 있는 작업들: [작업, 조건부인가] */
 function changesTo(p, to) {
   const { allows } = perms.get(p.arn)
   const { x, groups, all } = raw.get(to.arn)
-  // 권한 경계가 IAM 변경을 막으면 정책을 붙여도 관리자가 되지 않는다. 경계 자체를 떼거나 바꿀 수 있으면 막지 못한다.
-  const boundary = x.PermissionsBoundary?.PermissionsBoundaryArn
-  const kind = to.type === 'role' ? 'Role' : 'User'
-  const isCapped = boundary && grantsIam([defaultDocs.get(boundary)], to.arn) === undefined && defaultDocs.has(boundary)
-    && !allows(`iam:Delete${kind}PermissionsBoundary`, to.arn) && !allows(`iam:Put${kind}PermissionsBoundary`, to.arn) && !allows('iam:CreatePolicyVersion', boundary)
-  if (isCapped) return
   const found = []
   const check = (actions, target, unsure) => { for (const a of actions) { const c = allows(a, target); if (c) found.push([a, unsure || c.every(Boolean)]) } }
+  const boundary = x.PermissionsBoundary?.PermissionsBoundaryArn
+  if (boundary && defaultDocs.has(boundary)) {
+    const limit = [defaultDocs.get(boundary)]
+    const own = documentsOf([x, ...groups])
+    // 자기 정책이 이미 관리자급이면 경계만 떼도 관리자가 된다
+    const afterwards = grantsIam(own, to.arn)
+    if (afterwards !== undefined) for (const [a, target, unsure] of unlocks(to, boundary)) check([a], target, unsure || afterwards)
+    // 권한 경계가 IAM 변경을 막으면 정책을 붙여도 관리자가 되지 않는다. 경계를 뗄 수 있거나, 떼는 권한을 자기 정책에 적어 넣을 수 있으면 막지 못한다.
+    const denied = own.map((d) => ({ Statement: list(d?.Statement).filter((st) => st.Effect === 'Deny') }))
+    const isCapped = grantsIam(limit, to.arn) === undefined && !unlocks(to, boundary).some(([a, target]) => allows(a, target) || permits([...limit, ...denied], a, [target], to.arn) !== undefined)
+    if (isCapped) return found.sort((a, b) => a[1] - b[1])[0]
+  }
   check(to.type === 'role' ? ['iam:AttachRolePolicy', 'iam:PutRolePolicy'] : ['iam:AttachUserPolicy', 'iam:PutUserPolicy'], to.arn)
   for (const g of groups) check(['iam:AttachGroupPolicy', 'iam:PutGroupPolicy'], g.Arn)
   for (const a of [x, ...groups].flatMap((y) => y.AttachedManagedPolicies.map((m) => m.PolicyArn)).filter((a) => !a.includes('::aws:policy/'))) {
@@ -509,7 +525,7 @@ function createsAdmin(p) {
 const strongest = new Map() // 관리자이거나 관리자가 될 수 있는 주체 → 조건부인가
 for (const p of principals) if (['admin', 'escalate'].some((w) => p.powers.includes(w))) strongest.set(p.arn, false)
 const edits = [] // { from, to, action, conditional }: from이 to의 정책을 바꿔 권한을 올릴 수 있다
-for (const p of principals.filter((p) => !p.serviceLinked && !strongest.has(p.arn) && ESCALATE.some((a) => perms.get(p.arn).scopes(a).length))) {
+for (const p of principals.filter((p) => !p.serviceLinked && !strongest.has(p.arn) && (raw.get(p.arn).x.PermissionsBoundary || ESCALATE.some((a) => perms.get(p.arn).scopes(a).length)))) {
   const { allows } = perms.get(p.arn)
   for (const to of principals.filter((to) => to.account === p.account && !to.serviceLinked)) {
     const edit = changesTo(p, to)
