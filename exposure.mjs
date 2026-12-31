@@ -84,7 +84,7 @@ export function takes(p, c) {
     const documents = ['AWS-RunShellScript', 'AWS-RunPowerShellScript', someName('*')].map((name) => `arn:${partition}:ssm:${region}::document/${name}`)
       .concat(p.scopes('ssm:SendCommand').flatMap((s) => s.except ? [] : s.resources).filter((r) => r.includes(':document/')).map(someName))
     // CodeDeploy 권한의 대상은 서버가 아니라 배포 그룹이다
-    const on = (a) => p.allows(a, a.startsWith('codedeploy:') ? undefined : c.arn)
+    const on = (a) => a.startsWith('codedeploy:') ? one(p, a) : p.allows(a, c.arn)
     const action = TAKES.EC2.find((a) => [a].flat().every(on) && (a !== 'ssm:SendCommand' || documents.some((d) => p.allows(a, d))))
     return action ? { action: [action].flat()[0], conditional: true } : null
   }

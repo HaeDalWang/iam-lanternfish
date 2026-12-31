@@ -289,6 +289,7 @@ function reachLab() {
         only('changes-other-user-data', allow('ec2:ModifyInstanceAttribute', arn('ec2', 'instance/i-0ffffffffffffffff'))),
         only('deploys', allow(['codedeploy:CreateDeployment', 'codedeploy:RegisterApplicationRevision'], arn('codedeploy', '*'))),
         only('redeploys', allow('codedeploy:CreateDeployment')),
+        only('deploy-denied', allow(['codedeploy:CreateDeployment', 'codedeploy:RegisterApplicationRevision']), deny('codedeploy:CreateDeployment', 'arn:aws:codedeploy:*:*:deploymentgroup:*')),
         // 읽지 않는 리소스를 쓰거나 서비스에 넘겨서 Role을 얻는 길
         on('build-admin', 'codebuild'), on('stack-admin', 'cloudformation'), on('web-admin', 'tasks.apprunner'),
         only('starts-build', allow('codebuild:StartBuild', arn('codebuild', 'project/app'))),
