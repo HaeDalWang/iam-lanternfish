@@ -29,12 +29,26 @@ test('키를 읽을 권한이 없으면 그 부분만 조회 실패로 나오고
   const rest = (found) => found.findings.filter((f) => !f.rule.startsWith('key-')).map((f) => f.id)
   const denied = (DEMO_DENY) => run(out, { DEMO_DENY }, 'acme-lab')
   const noKeys = denied('list-access-keys')
-  assert.deepEqual([old(noKeys), missed(noKeys), noKeys.changes.resolved], [[], ['액세스 키'], []])
+  assert.deepEqual([old(noKeys), missed(noKeys), noKeys.changes.resolved], [[], ['액세스 키 (사용자 8명)'], []])
   assert.deepEqual(rest(noKeys), rest(lab))
   lab = run(out, {}, 'acme-lab')
   const noRoot = denied('get-account-summary')
   assert.deepEqual([old(noRoot).length, missed(noRoot), noRoot.changes.resolved], [2, ['루트 사용자 액세스 키'], []])
   // 마지막 사용만 모르면 오래된 키는 그대로 걸린다
   const noUse = denied('get-access-key-last-used')
-  assert.deepEqual([old(noUse).map((f) => f[2]), missed(noUse)], [['…AAA1, 만든 지 91일 · 마지막 사용 조회 실패', '…CCC1, 만든 지 365일 · 마지막 사용 조회 실패'], ['액세스 키 마지막 사용일']])
+  assert.deepEqual([old(noUse).map((f) => f[2]), missed(noUse)], [['…AAA1, 만든 지 91일 · 마지막 사용 조회 실패', '…CCC1, 만든 지 365일 · 마지막 사용 조회 실패'], ['액세스 키 마지막 사용일 (사용자 2명)']])
+})
+
+test('한 사용자의 키만 볼 수 없으면 나머지는 그대로 읽는다', () => {
+  for (const DEMO_KEYS_DENY of ['admin.kim', 'join-admins']) {
+    const one = run(temp(), { DEMO_KEYS_DENY }, 'acme-lab')
+    assert.deepEqual([old(one).map(([name]) => name), missed(one)], [['admin.kim', 'join-admins'].filter((n) => n !== DEMO_KEYS_DENY), ['액세스 키 (사용자 1명)']])
+  }
+})
+
+test('키 ID는 명령 밖에서 뒤 네 자리만 나온다', () => {
+  const { commands, ...rest } = run(temp(), { DEMO_KEYS_DIE: '1' }, 'acme-lab')
+  assert.match(JSON.stringify(commands), /DEMOACCESSKEY/)
+  assert.doesNotMatch(JSON.stringify(rest), /DEMOACCESSKEY/)
+  assert.equal(rest.notRead.find((n) => /마지막 사용일/.test(n.what.ko)).reason.ko, 'aws: 3')
 })

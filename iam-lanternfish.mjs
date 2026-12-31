@@ -57,7 +57,8 @@ const aws = async (profile, region, ...args) => {
   })
   return JSON.parse(stdout || 'null')
 }
-const why = (e) => e.text ?? asIs(String(e.stderr || e.message).trim().split('\n').at(-1).slice(0, 200))
+// 오류 출력 없이 죽으면 e.message에 명령 전체가 들어 있다. 액세스 키 ID가 낄 수 있어 쓰지 않는다.
+const why = (e) => e.text ?? asIs(String(e.stderr?.trim() || (e.cmd ? `aws: ${e.signal ?? e.code}` : e.message)).trim().split('\n').at(-1).slice(0, 200))
 
 // ---------- 1. 읽기 ----------
 const regions = names(opt.regions)
@@ -118,23 +119,22 @@ const each = (items, work) => {
 async function accessKeys(profile, users, miss) {
   const iam = (...args) => aws(profile, regions[0], 'iam', ...args)
   const keys = new Map(), failed = {}
-  // 권한이 없으면 나머지도 안 되므로 더 묻지 않는다. 읽는 사이에 지워진 것은 실패가 아니다.
-  const ask = async (what, call) => {
-    if (failed[what]?.denied) return
-    try { return await call() } catch (e) { if (!/NoSuchEntity/.test(e.stderr)) failed[what] = { denied: /AccessDenied/.test(e.stderr), reason: why(e) } }
+  // 한 사용자만 막아 둔 정책도 있으므로 권한이 없다고 나와도 나머지를 계속 묻는다. 읽는 사이에 지워진 것은 실패가 아니다.
+  const ask = async (what, user, call) => {
+    try { return await call() } catch (e) { if (!/NoSuchEntity/.test(e.stderr)) { failed[what] ??= { users: new Set(), reason: why(e) }; failed[what].users.add(user) } }
   }
   await each(users, async (user) => {
-    const all = await ask('keys', () => iam('list-access-keys', '--user-name', user, '--query', 'AccessKeyMetadata[].{id:AccessKeyId,status:Status,created:CreateDate}'))
+    const all = await ask('keys', user, () => iam('list-access-keys', '--user-name', user, '--query', 'AccessKeyMetadata[].{id:AccessKeyId,status:Status,created:CreateDate}'))
     if (!all) return
     const made = []
     for (const k of all) {
       const isActive = k.status === 'Active'
-      const used = isActive ? await ask('key-use', () => iam('get-access-key-last-used', '--access-key-id', k.id, '--query', 'AccessKeyLastUsed')) : undefined
+      const used = isActive ? await ask('key-use', user, () => iam('get-access-key-last-used', '--access-key-id', k.id, '--query', 'AccessKeyLastUsed')) : undefined
       made.push({ id: k.id, active: isActive, created: k.created, lastUsed: used && (used.LastUsedDate ?? null) })
     }
     keys.set(user, made)
   })
-  for (const [what, { reason }] of Object.entries(failed)) miss(say(`miss.${what}`), reason, what)
+  for (const [what, { users, reason }] of Object.entries(failed)) miss(say(`miss.${what}`, { n: users.size }), reason, what)
   return keys
 }
 
