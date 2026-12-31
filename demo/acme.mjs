@@ -1,4 +1,5 @@
 // 가상 회사 "acme". 계정 번호와 이름은 모두 지어냈다. 관리형 정책 문서만 AWS가 공개한 실제 내용이다.
+// 작업이 수백 개인 ReadOnlyAccess, ViewOnlyAccess, SecurityAudit는 이 도구의 판정과 관련된 작업만 골라 옮겼다(Sid: Excerpt).
 import { readFileSync, readdirSync } from 'node:fs'
 
 const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', PARTNER = '777788889999', MONITORING = '888877776666'
@@ -7,7 +8,7 @@ const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
 export const policyDocs = readdirSync(dir).map((f) => {
   const [, path, version] = f.match(/^(.*)\.(v\d+)\.json$/)
-  const name = path.replace('service-role_', 'service-role/')
+  const name = path.replace(/^(service-role|job-function)_/, '$1/')
   return { Arn: `arn:aws:iam::aws:policy/${name}`, PolicyName: name.split('/').at(-1), DefaultVersionId: version, Document: JSON.parse(readFileSync(new URL(f, dir), 'utf8')) }
 })
 
@@ -94,6 +95,10 @@ export function accounts(step) {
           { name: 'payments-api', last: 0, trusts: [podIdentity], inline: [allow('dynamodb:GetItem', `arn:aws:dynamodb:${REGION}:${PROD}:table/payments`)] },
           { name: 'legacy-report', trusts: [service('lambda')], last: 480, inline: [allow('s3:GetObject', 'arn:aws:s3:::acme-reports/*')] },
           { name: 'old-backup', trusts: [service('backup')], inline: [allow(['backup:StartBackupJob'])] },
+          // 읽기 전용이라고 다 같지 않다: 데이터까지 읽음, 설정만 읽음, GetObject만 막음
+          { name: 'support-readonly', trusts: [root(PROD)], use: ['ReadOnlyAccess'], last: 4 },
+          { name: 'cost-viewer', trusts: [root(PROD)], use: ['job-function/ViewOnlyAccess'], last: 2 },
+          { name: 'audit-no-files', trusts: [root(PROD)], use: ['ReadOnlyAccess'], last: 9, inline: [deny('s3:GetObject')] },
           { name: 'AWSServiceRoleForSupport', path: '/aws-service-role/support.amazonaws.com/', trusts: [service('support')], last: 5 },
         ],
       }),
@@ -192,7 +197,18 @@ function lab() {
         { name: 'eks-one-team', trusts: [irsa(LAB, ['system:serviceaccount:team-a:*', 'system:serviceaccount:team-b:api'], 'StringLike')], last: 1 },
         { name: 'gitlab-any-admin', trusts: [trust(oidc(LAB, 'gitlab.com'), { StringEquals: { 'gitlab.com:aud': 'https://gitlab.com' } }, web)], use: ['AdministratorAccess'], last: 1 },
         { name: 'pod-identity', trusts: [podIdentity], last: 1 },
+        // 데이터를 전부 읽는 Role
+        { ...only('data-on-server', allow('s3:GetObject', 'arn:aws:s3:::*/*')) },
+        only('data-if-mfa', allow('s3:GetObject', '*', mfa), allow('sqs:ReceiveMessage')),
+        only('data-only-if-mfa', allow('dynamodb:Scan', '*', mfa)),
+        only('files-all-denied', allow('s3:Get*'), deny(['s3:GetObject', 's3:GetObjectVersion'])),
+        only('one-bucket-denied', allow('s3:GetObject'), deny('s3:GetObject', 'arn:aws:s3:::acme-billing/*')),
+        { ...only('auditor'), use: ['SecurityAudit'] },
+        { ...only('s3-readonly'), use: ['AmazonS3ReadOnlyAccess'] },
+        only('settings-on-server', allow('ecs:DescribeTaskDefinition')),
         // 걸리지 않아야 하는 Role
+        only('one-bucket', allow(['s3:GetObject', 's3:GetObjectVersion'], 'arn:aws:s3:::acme-billing/*'), allow('dynamodb:Query', `arn:aws:dynamodb:${REGION}:${LAB}:table/orders`)),
+        only('lists-buckets', allow(['s3:ListAllMyBuckets', 's3:ListBucket', 'lambda:GetPolicy'])),
         { ...only('capped', allow('iam:PutRolePolicy', own('role', 'capped'))), boundary: 's3-boundary' },
         only('makes-role-denied', allow(['iam:CreateRole', 'iam:AttachRolePolicy']), deny('iam:AttachRolePolicy', own('role', '*'))),
         only('makes-role-elsewhere', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], `arn:aws:iam::${PARTNER}:role/*`)),
@@ -206,7 +222,8 @@ function lab() {
         { ...only('nothing-to-roll-back'), useOwn: ['one-version'] },
       ],
     }),
-    ec2: {}, config: { [REGION]: { lambda: [], ecs: [] } }, trail: {},
+    ec2: { [REGION]: ['data-on-server', 'data-only-if-mfa', 'settings-on-server'].map((name, i) => ({ id: `i-0a1b2c3d4e5f6100${i}`, n: name, s: 'running', p: `arn:aws:iam::${LAB}:instance-profile/${name}` })) },
+    config: { [REGION]: { lambda: [], ecs: [] } }, trail: {},
     eks: { [REGION]: { lab: [{ ns: 'web', sa: 'api', role: own('role', 'pod-identity'), target: own('role', 'unrelated') }] } },
   }
 }

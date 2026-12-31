@@ -1,0 +1,37 @@
+{
+ "Version": "2012-10-17",
+ "Statement": [
+  {
+   "Sid": "Excerpt",
+   "Effect": "Allow",
+   "Action": [
+    "codebuild:BatchGetProjects",
+    "codebuild:ListProjects",
+    "dynamodb:DescribeTable",
+    "dynamodb:ListTables",
+    "ec2:Describe*",
+    "ecs:Describe*",
+    "ecs:List*",
+    "iam:Get*",
+    "iam:List*",
+    "kms:Describe*",
+    "kms:Get*",
+    "kms:List*",
+    "lambda:GetFunctionConfiguration",
+    "lambda:GetPolicy",
+    "lambda:List*",
+    "logs:Describe*",
+    "s3:GetBucket*",
+    "s3:GetObjectAcl",
+    "s3:GetObjectTagging",
+    "s3:ListAllMyBuckets",
+    "s3:ListBucket",
+    "secretsmanager:DescribeSecret",
+    "secretsmanager:ListSecrets",
+    "ssm:Describe*",
+    "ssm:ListDocuments"
+   ],
+   "Resource": "*"
+  }
+ ]
+}

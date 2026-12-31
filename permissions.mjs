@@ -157,5 +157,5 @@ export async function permissions(client, arn) {
   const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
   const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
     ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
-  return { can, passTo, allows, scopes, anywhere, broad, admin, ifCondition, denies }
+  return { can, passTo, allows, scopes, anywhere, maybe, broad, admin, ifCondition, denies }
 }

@@ -29,8 +29,8 @@ test('지난 점검과 이번 점검', () => {
   // 필요한 것만 허용한 Role은 걸리지 않는다
   for (const role of ['order-api-task', 'thumbnail-lambda', 'log-archive', 'billing-export', 'external-dns', 'payments-api']) assert.ok(!now.findings.some((f) => f.principal.endsWith(`/${role}`)), role)
 
-  assert.ok(now.changes.added.every((id) => id.includes('partner-support')) && now.changes.added.length === 4)
-  assert.deepEqual(now.changes.resolved.map((f) => f.principal.split('/').at(-1)), ['temp-debug'])
+  assert.ok(now.changes.added.every((id) => id.includes('partner-support')) && now.changes.added.length === 6)
+  assert.deepEqual([...new Set(now.changes.resolved.map((f) => f.principal.split('/').at(-1)))], ['temp-debug'])
   assert.deepEqual(now.notRead.map((n) => n.account), ['444455556666'])
 })
 

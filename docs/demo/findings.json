@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T06:21:59.228Z",
+ "generatedAt": "2026-12-31T06:40:07.431Z",
  "lang": "ko",
  "accounts": [
   {
@@ -58,14 +58,30 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T062153",
+  "since": "2026-12-31T064001",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
+   "power-data|arn:aws:iam::111122223333:role/partner-support|",
    "trust-external|arn:aws:iam::111122223333:role/partner-support|arn:aws:iam::777788889999:root",
+   "power-config-secrets|arn:aws:iam::111122223333:role/partner-support|",
    "power-secrets|arn:aws:iam::111122223333:role/partner-support|"
   ],
   "resolved": [
+   {
+    "id": "power-data|arn:aws:iam::444455556666:role/temp-debug|",
+    "severity": "high",
+    "rule": "power-data",
+    "principal": "arn:aws:iam::444455556666:role/temp-debug",
+    "text": {
+     "ko": "데이터 전체 내려받기",
+     "en": "Downloads all data"
+    },
+    "evidence": {
+     "ko": "CloudWatch 로그. 버킷 정책과 KMS 키 정책이 막는지는 확인하지 않음",
+     "en": "CloudWatch logs. Bucket policies and KMS key policies that may block this are not checked"
+    }
+   },
    {
     "id": "trust-external|arn:aws:iam::444455556666:role/temp-debug|arn:aws:iam::777788889999:root",
     "severity": "medium",
@@ -83,10 +99,10 @@
   ]
  },
  "counts": {
-  "principals": 27,
+  "principals": 30,
   "compute": 12,
-  "high": 8,
-  "all": 27
+  "high": 9,
+  "all": 39
  },
  "findings": [
   {
@@ -153,6 +169,20 @@
    "text": {
     "ko": "IAM 제외 거의 모든 권한",
     "en": "Nearly all permissions except IAM"
+   }
+  },
+  {
+   "id": "power-data|arn:aws:iam::111122223333:role/partner-support|",
+   "severity": "high",
+   "rule": "power-data",
+   "principal": "arn:aws:iam::111122223333:role/partner-support",
+   "text": {
+    "ko": "데이터 전체 내려받기",
+    "en": "Downloads all data"
+   },
+   "evidence": {
+    "ko": "S3 파일, DynamoDB 테이블, SQS 메시지, CloudWatch 로그. 버킷 정책과 KMS 키 정책이 막는지는 확인하지 않음",
+    "en": "S3 files, DynamoDB tables, SQS messages, CloudWatch logs. Bucket policies and KMS key policies that may block this are not checked"
    }
   },
   {
@@ -280,6 +310,48 @@
    }
   },
   {
+   "id": "power-config-secrets|arn:aws:iam::111122223333:role/partner-support|",
+   "severity": "medium",
+   "rule": "power-config-secrets",
+   "principal": "arn:aws:iam::111122223333:role/partner-support",
+   "text": {
+    "ko": "설정에 적힌 비밀값 읽기",
+    "en": "Reads secrets written in settings"
+   },
+   "evidence": {
+    "ko": "Lambda 환경변수, ECS 태스크 정의, EC2 사용자 데이터, CodeBuild 환경변수",
+    "en": "Lambda environment variables, ECS task definitions, EC2 user data, CodeBuild environment variables"
+   }
+  },
+  {
+   "id": "power-data|arn:aws:iam::111122223333:role/audit-no-files|",
+   "severity": "medium",
+   "rule": "power-data",
+   "principal": "arn:aws:iam::111122223333:role/audit-no-files",
+   "text": {
+    "ko": "데이터 전체 내려받기",
+    "en": "Downloads all data"
+   },
+   "evidence": {
+    "ko": "S3 파일(GetObject만 막혀 있고 버전 지정 다운로드는 가능), DynamoDB 테이블, SQS 메시지, CloudWatch 로그. 버킷 정책과 KMS 키 정책이 막는지는 확인하지 않음",
+    "en": "S3 files (only GetObject is blocked; downloads by version ID still work), DynamoDB tables, SQS messages, CloudWatch logs. Bucket policies and KMS key policies that may block this are not checked"
+   }
+  },
+  {
+   "id": "power-data|arn:aws:iam::111122223333:role/support-readonly|",
+   "severity": "medium",
+   "rule": "power-data",
+   "principal": "arn:aws:iam::111122223333:role/support-readonly",
+   "text": {
+    "ko": "데이터 전체 내려받기",
+    "en": "Downloads all data"
+   },
+   "evidence": {
+    "ko": "S3 파일, DynamoDB 테이블, SQS 메시지, CloudWatch 로그. 버킷 정책과 KMS 키 정책이 막는지는 확인하지 않음",
+    "en": "S3 files, DynamoDB tables, SQS messages, CloudWatch logs. Bucket policies and KMS key policies that may block this are not checked"
+   }
+  },
+  {
    "id": "power-raise|arn:aws:iam::111122223333:role/customer-onboarding|",
    "severity": "medium",
    "rule": "power-raise",
@@ -291,6 +363,16 @@
    "evidence": {
     "ko": "iam:CreateRole: 새로 만들어 관리자 정책을 붙임",
     "en": "iam:CreateRole: creates a new one and attaches an admin policy"
+   }
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::111122223333:role/audit-no-files",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
    }
   },
   {
@@ -312,6 +394,16 @@
    "severity": "medium",
    "rule": "power-secrets",
    "principal": "arn:aws:iam::111122223333:role/partner-support",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   }
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::111122223333:role/support-readonly|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::111122223333:role/support-readonly",
    "text": {
     "ko": "시크릿·SSM 파라미터 전체 읽기",
     "en": "Reads all secrets and SSM parameters"
@@ -367,6 +459,90 @@
    "evidence": {
     "ko": "oidc.eks.ap-northeast-2.amazonaws.com, sub: system:serviceaccount:*",
     "en": "oidc.eks.ap-northeast-2.amazonaws.com, sub: system:serviceaccount:*"
+   }
+  },
+  {
+   "id": "many-callers|arn:aws:iam::111122223333:role/audit-no-files|",
+   "severity": "low",
+   "rule": "many-callers",
+   "principal": "arn:aws:iam::111122223333:role/audit-no-files",
+   "text": {
+    "ko": "5개 이상 주체가 assume 가능",
+    "en": "5 or more principals can assume"
+   },
+   "evidence": {
+    "ko": "6개",
+    "en": "6 principals"
+   }
+  },
+  {
+   "id": "many-callers|arn:aws:iam::111122223333:role/cost-viewer|",
+   "severity": "low",
+   "rule": "many-callers",
+   "principal": "arn:aws:iam::111122223333:role/cost-viewer",
+   "text": {
+    "ko": "5개 이상 주체가 assume 가능",
+    "en": "5 or more principals can assume"
+   },
+   "evidence": {
+    "ko": "6개",
+    "en": "6 principals"
+   }
+  },
+  {
+   "id": "many-callers|arn:aws:iam::111122223333:role/support-readonly|",
+   "severity": "low",
+   "rule": "many-callers",
+   "principal": "arn:aws:iam::111122223333:role/support-readonly",
+   "text": {
+    "ko": "5개 이상 주체가 assume 가능",
+    "en": "5 or more principals can assume"
+   },
+   "evidence": {
+    "ko": "6개",
+    "en": "6 principals"
+   }
+  },
+  {
+   "id": "power-config-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
+   "severity": "low",
+   "rule": "power-config-secrets",
+   "principal": "arn:aws:iam::111122223333:role/audit-no-files",
+   "text": {
+    "ko": "설정에 적힌 비밀값 읽기",
+    "en": "Reads secrets written in settings"
+   },
+   "evidence": {
+    "ko": "Lambda 환경변수, ECS 태스크 정의, EC2 사용자 데이터, CodeBuild 환경변수",
+    "en": "Lambda environment variables, ECS task definitions, EC2 user data, CodeBuild environment variables"
+   }
+  },
+  {
+   "id": "power-config-secrets|arn:aws:iam::111122223333:role/cost-viewer|",
+   "severity": "low",
+   "rule": "power-config-secrets",
+   "principal": "arn:aws:iam::111122223333:role/cost-viewer",
+   "text": {
+    "ko": "설정에 적힌 비밀값 읽기",
+    "en": "Reads secrets written in settings"
+   },
+   "evidence": {
+    "ko": "Lambda 환경변수, ECS 태스크 정의, EC2 사용자 데이터",
+    "en": "Lambda environment variables, ECS task definitions, EC2 user data"
+   }
+  },
+  {
+   "id": "power-config-secrets|arn:aws:iam::111122223333:role/support-readonly|",
+   "severity": "low",
+   "rule": "power-config-secrets",
+   "principal": "arn:aws:iam::111122223333:role/support-readonly",
+   "text": {
+    "ko": "설정에 적힌 비밀값 읽기",
+    "en": "Reads secrets written in settings"
+   },
+   "evidence": {
+    "ko": "Lambda 환경변수, ECS 태스크 정의, EC2 사용자 데이터, CodeBuild 환경변수",
+    "en": "Lambda environment variables, ECS task definitions, EC2 user data, CodeBuild environment variables"
    }
   },
   {

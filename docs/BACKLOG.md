@@ -22,23 +22,6 @@
 
 ## 할 일
 
-### [duet] 7. 파일·데이터를 빼낼 수 있는 권한 표시
-
-지금은 S3 읽기 판정이 없다. `ReadOnlyAccess`는 SSM 파라미터 때문에만 걸리고, `AmazonS3ReadOnlyAccess`만 붙은 Role은 이 이유로는 걸리지 않는다.
-
-정책 이름이 아니라 허용된 작업으로 판정하고, 기준을 둘로 나눈다.
-
-- **바로 내려받음**: 대상 제한 없는 `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`·`Query`·`GetItem`, `sqs:ReceiveMessage`, `logs:GetLogEvents`·`FilterLogEvents`
-- **설정에 적힌 비밀값을 읽음**: `lambda:ListFunctions`·`GetFunction`·`GetFunctionConfiguration`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`·`DescribeLaunchTemplateVersions`, `codebuild:BatchGetProjects`. `ViewOnlyAccess`와 `SecurityAudit`도 여기에 걸려야 한다.
-
-주의할 것:
-
-- `s3:GetObject`만 Deny해도 버전 ID를 붙인 다운로드는 `s3:GetObjectVersion`으로 된다([GetObject API 문서](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). 이 경우 "GetObject만 막혀 있고 버전 지정 다운로드는 가능"이라고 보여 준다.
-- 버킷 정책과 KMS 키 정책은 반영하지 않으므로 그 한계를 근거 옆에 적는다.
-- 외부에서 조건 없이 assume할 수 있거나 컴퓨트에 붙어 있으면 위험도를 올린다. 작업 이름만으로 `즉시 확인`을 주지 않는다. 전부 빨간색이면 판단할 수 없다.
-
-끝난 기준: 가상 회사에 `ReadOnlyAccess`, `ViewOnlyAccess`, `ReadOnlyAccess` + `s3:GetObject` Deny인 Role이 있고 셋이 서로 다르게 나온다. 버킷 하나만 읽는 Role은 걸리지 않는다. 핵심 질문에 "누가 S3 파일을 전부 내려받을 수 있나?"가 있다.
-
 ### [duet] 8. "이 권한이 뚫리면 어디까지 되나"를 지도에 표시
 
 사용자나 Role을 고르면 침해 때 할 수 있는 일을 묶음으로 보여 준다. 침해 대응 중에 가장 먼저 묻는 질문이다.

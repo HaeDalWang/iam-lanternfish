@@ -44,7 +44,7 @@ node iam-lanternfish.mjs --help
 결과 화면에는 보기 3개가 있습니다. 세 화면은 선택한 항목을 공유합니다.
 
 - **지도**(기본): 누가 쓰는지, 어떤 Role인지, 왜 위험한지를 선으로 연결해 보여 줍니다.
-- **핵심 질문**: "누가 관리자 권한을 쓸 수 있나?", "계정 외부에서 누가 들어올 수 있나?" 등 질문 5개에 바로 답합니다.
+- **핵심 질문**: "누가 관리자 권한을 쓸 수 있나?", "계정 외부에서 누가 들어올 수 있나?" 등 질문 6개에 바로 답합니다.
 - **표**: Role마다 어떤 위험에 걸렸는지 한 줄로 보여 줍니다.
 
 <picture>
@@ -55,6 +55,7 @@ node iam-lanternfish.mjs --help
 - 정책에 적힌 글자가 아니라 와일드카드, Deny, 권한 경계까지 반영해 실제로 허용되는 작업을 계산합니다. 계산에는 오픈소스 `iam-lens`를 씁니다.
 - assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
 - GitHub Actions, GitLab, Terraform Cloud, EKS 같은 OIDC 신뢰 정책이 다른 조직이나 모든 파드에 열려 있는지 찾습니다. 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다.
+- S3 파일, DynamoDB 테이블, SQS 메시지, 로그를 전부 내려받을 수 있는 주체와 환경변수에 적힌 비밀값을 볼 수 있는 주체를 찾습니다. 허용된 작업으로 판정하므로 `ReadOnlyAccess`, `ViewOnlyAccess`, `s3:GetObject`만 막은 Role이 서로 다르게 나옵니다.
 - CloudTrail에서 최근 7일간 Role이 실제로 assume된 횟수를 사람·다른 계정과 AWS 서비스로 나눠 셉니다. 지난 점검과 비교해 신규 위험과 해소된 위험도 보여 줍니다.
 - 읽지 못한 곳은 숨기지 않고 "조회 실패"로 표시합니다. 정책 내용을 못 읽으면 "권한 계산 불가"를 가장 높은 위험도로 올립니다.
 
@@ -82,6 +83,7 @@ node iam-lanternfish.mjs --help
 - 버킷이나 KMS 키 같은 리소스 정책은 반영하지 않습니다. 리소스 정책에서만 허용한 접근은 빠집니다.
 - 권한 상승은 assume, IAM 변경 작업 13개와 새 사용자·Role 만들기, PassRole(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions 7종)만 찾습니다.
 - Deny가 적힌 정책을 떼어 내서 관리자가 되는 길은 찾지 않습니다.
+- 버킷 정책과 KMS 키 정책이 막는 다운로드도 "데이터 전체 내려받기"로 나올 수 있습니다. S3 디렉터리 버킷, RDS, Redshift 같은 다른 저장소는 보지 않습니다.
 - SSM이나 SSH로 EC2에 접속해 그 서버의 Role을 쓰는 경로나 기존 Lambda 코드를 바꾸는 경로는 빠집니다.
 - 액세스 키 나이는 보지 않습니다.
 - Lambda와 ECS 연결은 AWS Config가 켜져 있고 그 유형을 기록하는 리전에서만 나옵니다. 아니면 "조회 실패"로 알려 줍니다.

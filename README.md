@@ -43,7 +43,7 @@ I have responded to a security incident. It taught me how delicate that work is.
 The output has 3 views. All three share the same selection.
 
 - **Map** (default): Connects who uses a Role, which Role it is, and why it is risky with lines.
-- **Key questions**: Directly answers 5 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?"
+- **Key questions**: Directly answers 6 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?"
 - **Table**: Shows one row per Role with the risks it triggers.
 
 <picture>
@@ -54,6 +54,7 @@ The output has 3 views. All three share the same selection.
 - Instead of checking raw policy text, it evaluates effectively allowed actions by accounting for wildcards, Deny, and permission boundaries. It uses open-source `iam-lens` for evaluation.
 - Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
 - Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
+- Finds who can download every S3 file, DynamoDB table, SQS message, or log, and who can see secrets written in environment variables. It goes by allowed actions, so `ReadOnlyAccess`, `ViewOnlyAccess`, and a Role with only `s3:GetObject` blocked each get a different answer.
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
 - Unreadable data is never hidden; it is listed as failed to read. If policy content cannot be read, the Role is raised at the highest severity.
 
@@ -81,6 +82,7 @@ You can run the same kind of comparison on your own account with `npm run compar
 - Does not account for resource policies such as those on buckets or KMS keys. Access allowed only through resource policies is omitted.
 - Privilege escalation detection only finds assume, 13 IAM change actions plus creating a new user or Role, and PassRole (7 services: CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, and Step Functions).
 - Does not find paths that become admin by detaching a policy that contains a Deny.
+- A download that a bucket policy or KMS key policy blocks may still appear under "Downloads all data". Other stores such as S3 directory buckets, RDS, and Redshift are not checked.
 - Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
 - Does not check access key age.
 - Lambda and ECS connections only appear in regions where AWS Config is on and records those types. Otherwise they are listed as failed to read.

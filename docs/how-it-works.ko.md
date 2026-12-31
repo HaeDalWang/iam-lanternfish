@@ -49,10 +49,23 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 
 | 위험도 | 기준 |
 | --- | --- |
-| 즉시 확인 | 관리자급 권한(관리자, 조건이 맞을 때 관리자, 거의 모든 권한, IAM 정책 무제한 변경, 자신을 관리자로 바꿀 수 있음, PassRole 무제한)이나 관리자로 가는 경로가 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>신뢰 정책의 `Principal`이 `*`이고 조건 없음 (조건이 있으면 `확인 권장`)<br>GitHub Actions나 여러 고객이 함께 쓰는 외부 IdP(GitLab, Terraform Cloud 등)의 신뢰 정책이 조직을 제한하지 않음<br>EKS 클러스터의 모든 파드가 assume할 수 있고 관리자급 권한이 있음<br>정책 내용을 읽지 못함 |
-| 확인 권장 | 위의 관리자급 권한이나 경로가 있지만 컴퓨트·외부 연결은 없음<br>시크릿이나 SSM 파라미터를 대상 제한 없이 읽음<br>외부 계정이 조건 없이 assume 가능<br>EKS 클러스터의 모든 파드가 assume 가능 |
-| 추후 확인 | 외부 계정이 조건부로 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>5개 이상 주체가 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>90일 넘게 미사용(IAM의 `RoleLastUsed` 기준) |
+| 즉시 확인 | 관리자급 권한(관리자, 조건이 맞을 때 관리자, 거의 모든 권한, IAM 정책 무제한 변경, 자신을 관리자로 바꿀 수 있음, PassRole 무제한)이나 관리자로 가는 경로가 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>신뢰 정책의 `Principal`이 `*`이고 조건 없음 (조건이 있으면 `확인 권장`)<br>GitHub Actions나 여러 고객이 함께 쓰는 외부 IdP(GitLab, Terraform Cloud 등)의 신뢰 정책이 조직을 제한하지 않음<br>EKS 클러스터의 모든 파드가 assume할 수 있고 관리자급 권한이 있음<br>조건 없이 데이터를 전부 읽을 수 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>정책 내용을 읽지 못함 |
+| 확인 권장 | 위의 관리자급 권한이나 경로가 있지만 컴퓨트·외부 연결은 없음<br>시크릿이나 SSM 파라미터를 대상 제한 없이 읽음<br>데이터를 전부 읽을 수 있지만 컴퓨트·외부 연결은 없음<br>설정에 적힌 비밀값을 읽을 수 있으면서 컴퓨트에 붙어 있거나 외부에서 조건 없이 assume 가능<br>외부 계정이 조건 없이 assume 가능<br>EKS 클러스터의 모든 파드가 assume 가능 |
+| 추후 확인 | 설정에 적힌 비밀값을 읽을 수 있지만 컴퓨트·외부 연결은 없음<br>외부 계정이 조건부로 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>5개 이상 주체가 assume 가능 (관리자급 권한이 있으면 `확인 권장`)<br>90일 넘게 미사용(IAM의 `RoleLastUsed` 기준) |
 | 탐지 없음 | 위 기준에 걸리지 않음(안전하다는 뜻은 아님) |
+
+### 데이터를 읽는 권한
+
+`ReadOnlyAccess` 같은 정책 이름이 아니라 대상 제한 없이 허용된 작업으로 봅니다. 조건이 붙어 있으면 "조건이 맞을 때만"으로 나옵니다.
+
+| 판정 | 작업 |
+| --- | --- |
+| 데이터 전체 내려받기 | `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`·`Query`·`GetItem`, `sqs:ReceiveMessage`, `logs:GetLogEvents`·`FilterLogEvents` |
+| 설정에 적힌 비밀값 읽기 | `lambda:ListFunctions`·`GetFunction`·`GetFunctionConfiguration`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`·`DescribeLaunchTemplateVersions`, `codebuild:BatchGetProjects` |
+
+- `ViewOnlyAccess`와 `SecurityAudit`도 "설정에 적힌 비밀값 읽기"에 걸립니다. 환경변수나 사용자 데이터에 비밀번호를 적어 두었다면 같이 보이기 때문입니다.
+- `s3:GetObject`만 막은 Role은 버전 ID를 붙이면 `s3:GetObjectVersion`만으로 내려받을 수 있습니다([GetObject API 문서](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). 이때는 "GetObject만 막혀 있고 버전 지정 다운로드는 가능"으로 나옵니다.
+- 버킷 정책과 KMS 키 정책은 읽지 않습니다. 거기서 막혀 있으면 실제로는 내려받지 못할 수 있습니다.
 
 ### OIDC 신뢰 정책
 
@@ -113,6 +126,7 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 | --- | --- |
 | `iam-lanternfish.mjs` | 읽기, 판정, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
 | `permissions.mjs` | 사용자·Role 하나가 무엇을 어디에 어떤 조건으로 할 수 있는지 계산 |
+| `exposure.mjs` | 권한이 뚫렸을 때 무엇이 새어 나가는지 판정 |
 | `store.mjs` | `iam-lens`가 읽을 수 있게 IAM 데이터를 저장 |
 | `trust.mjs` | OIDC 신뢰 정책 판정 |
 | `text.json`, `text.mjs` | 화면·터미널·결과 파일의 모든 문구(한국어·영어). 한쪽이 빠지면 테스트가 실패합니다. |
