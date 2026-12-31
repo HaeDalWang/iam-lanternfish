@@ -13,7 +13,7 @@ if (process.env.DEMO_EXPIRED?.split(',').includes(opt('--profile'))) { console.e
 if (process.env.DEMO_EXPIRED_KEY === opt('--profile')) { console.error(`An error occurred (ExpiredToken) when calling the ${args[1]} operation: The security token included in the request is expired`); process.exit(254) }
 const associations = Object.entries(account?.eks?.[region] ?? {}).flatMap(([cluster, all]) => all.map((a, i) => ({ target: null, ...a, cluster, id: `a-${cluster}-${i}` })))
 const answer = {
-  'get-caller-identity': () => ({ Account: account.id }),
+  'get-caller-identity': () => ({ Account: account.id, Arn: `arn:aws:sts::${account.id}:assumed-role/${process.env.DEMO_CALLER ?? 'checker'}/me` }),
   'list-account-aliases': () => ({ AccountAliases: [opt('--profile')] }),
   'get-account-authorization-details': () => account.iam,
   // DEMO_LOST=정책이름: 읽는 도중 그 정책이 사라진 상황을 만든다

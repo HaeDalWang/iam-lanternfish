@@ -55,6 +55,7 @@ The output has 3 views. All three share the same selection.
 - Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
 - Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
 - Finds who can download every S3 file, DynamoDB table, SQS message, or log, and who can see secrets written in environment variables. It goes by allowed actions, so `ReadOnlyAccess`, `ViewOnlyAccess`, and a Role with only `s3:GetObject` blocked each get a different answer.
+- Gives AWS CLI commands for each risky user or Role: first one that stops it and can be undone, then, folded away, one that backs it up and deletes it. The tool never runs them.
 - Shows what an attacker could do with the selected user or Role: take data out, gain other access, keep a way back in, hide traces, and delete or run up costs. Each is possible, with conditions, not possible, or unknown when something could not be read.
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
 - Unreadable data is never hidden; it is listed as failed to read. If policy content cannot be read, the Role is raised at the highest severity.
@@ -93,9 +94,9 @@ You can run the same kind of comparison on your own account with `npm run compar
 
 ## Security
 
-- **Read-only**: Sends only read commands to AWS. The generated HTML makes no external requests. Required permissions are listed in [Permissions](docs/how-it-works.md#permissions).
+- **Read-only**: Sends only read commands to AWS. The commands it shows for stopping or deleting a Role are text to copy; the tool does not run them. The generated HTML makes no external requests. Required permissions are listed in [Permissions](docs/how-it-works.md#permissions).
 - **No secrets collected**: Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` contain environment variable values with no option to exclude them. To prevent secrets from entering the tool, those APIs are not called and AWS Config is read instead.
-- **Handle output carefully**: The `out/` folder contains your accounts' attack paths as-is. Do not commit it or upload it to a public link.
+- **Handle output carefully**: The `out/` folder contains your accounts' attack paths as-is. It also holds your profile names inside the commands. Do not commit it or upload it to a public link.
 
 ## When another tool fits better
 

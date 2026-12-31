@@ -273,6 +273,10 @@ function reachLab() {
         only('shares-snapshots', allow('ec2:ModifySnapshotAttribute')),
         only('enters-unread-account', allow('sts:AssumeRole', `arn:aws:iam::${MONITORING}:role/reader`)),
         only('enters-any-account', allow('sts:AssumeRole', 'arn:aws:iam::*:role/deploy')),
+        // 조치 명령을 만들지 않거나 다르게 만드는 Role
+        { name: 'AWSReservedSSO_Admin_fedcba9876543210', path: '/aws-reserved/sso.amazonaws.com/', trusts: [root(REACH)], use: ['AdministratorAccess'], last: 1 },
+        { name: 'AWSServiceRoleForLost', path: '/aws-service-role/lost.amazonaws.com/', trusts: [service('lost')], use: ['NotReadable'], last: 1 },
+        { ...only('stopped', allow('*')), use: ['AWSDenyAll'] },
         // 외부에서 들어와 다른 Role로 넘어간다
         { name: 'vendor', trusts: [root(PARTNER)], last: 1, inline: [allow('sts:AssumeRole', `arn:aws:iam::${REACH}:role/file-reader`)] },
         { name: 'file-reader', trusts: [root(REACH)], use: ['AmazonS3ReadOnlyAccess'], last: 1 },

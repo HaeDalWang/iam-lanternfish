@@ -56,6 +56,7 @@ node iam-lanternfish.mjs --help
 - assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
 - GitHub Actions, GitLab, Terraform Cloud, EKS 같은 OIDC 신뢰 정책이 다른 조직이나 모든 파드에 열려 있는지 찾습니다. 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다.
 - S3 파일, DynamoDB 테이블, SQS 메시지, 로그를 전부 내려받을 수 있는 주체와 환경변수에 적힌 비밀값을 볼 수 있는 주체를 찾습니다. 허용된 작업으로 판정하므로 `ReadOnlyAccess`, `ViewOnlyAccess`, `s3:GetObject`만 막은 Role이 서로 다르게 나옵니다.
+- 위험한 사용자·Role마다 AWS CLI 명령을 보여 줍니다. 되돌릴 수 있는 멈추기가 먼저이고, 백업한 뒤 지우는 명령은 접혀 있습니다. 도구가 실행하지는 않습니다.
 - 고른 사용자·Role이 뚫리면 할 수 있는 일을 데이터 유출, 다른 권한 얻기, 계속 남아 있기, 흔적 지우기, 삭제·비용으로 나눠 보여 줍니다. 각각 가능, 조건부, 불가로 답하고 읽지 못한 것에 달려 있으면 모름으로 답합니다.
 - CloudTrail에서 최근 7일간 Role이 실제로 assume된 횟수를 사람·다른 계정과 AWS 서비스로 나눠 셉니다. 지난 점검과 비교해 신규 위험과 해소된 위험도 보여 줍니다.
 - 읽지 못한 곳은 숨기지 않고 "조회 실패"로 표시합니다. 정책 내용을 못 읽으면 "권한 계산 불가"를 가장 높은 위험도로 올립니다.
@@ -94,9 +95,9 @@ node iam-lanternfish.mjs --help
 
 ## 보안
 
-- **읽기 전용**: AWS에는 읽기 명령만 보냅니다. 만들어진 HTML은 외부 요청을 하지 않으며, 필요한 권한은 [필요한 권한](docs/how-it-works.ko.md#필요한-권한)에서 확인할 수 있습니다.
+- **읽기 전용**: AWS에는 읽기 명령만 보냅니다. Role을 멈추거나 지우는 명령은 복사할 글자로만 보여 주고 실행하지 않습니다. 만들어진 HTML은 외부 요청을 하지 않으며, 필요한 권한은 [필요한 권한](docs/how-it-works.ko.md#필요한-권한)에서 확인할 수 있습니다.
 - **비밀값 미수집**: `lambda:ListFunctions`와 `ecs:DescribeTaskDefinition` 응답에는 환경변수 값이 들어 있고 빼는 옵션이 없습니다. 비밀값이 도구로 들어오지 않도록 이 두 API는 부르지 않고 AWS Config로 읽습니다.
-- **결과물 주의**: `out/` 폴더에는 계정의 공격 경로가 그대로 들어 있습니다. 커밋하거나 공개 링크로 올리면 안 됩니다.
+- **결과물 주의**: `out/` 폴더에는 계정의 공격 경로가 그대로 들어 있습니다. 조치 명령에는 프로필 이름도 들어 있습니다. 커밋하거나 공개 링크로 올리면 안 됩니다.
 
 ## 다른 도구가 더 맞는 경우
 
