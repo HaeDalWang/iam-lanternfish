@@ -28,11 +28,23 @@ test('SecurityAudit는 설정에 적힌 비밀값만, AmazonS3ReadOnlyAccess는 
 })
 
 test('한 버킷이나 한 테이블만 읽거나 목록만 보면 걸리지 않는다', () => {
-  for (const name of ['one-bucket', 'lists-buckets', 'files-all-denied']) for (const rule of ['data', 'config-secrets']) assert.equal(find(lab, name, rule), undefined, name)
+  for (const name of ['one-bucket', 'lists-buckets', 'files-all-denied', 'one-log-group', 'starts-query']) for (const rule of ['data', 'config-secrets']) assert.equal(find(lab, name, rule), undefined, name)
   assert.equal(find(prod, 'billing-export', 'data'), undefined)
   assert.equal(files(lab, 'files-all-denied'), undefined)
   // 버킷 하나만 막은 것은 나머지를 전부 읽는 것이다
   assert.equal(files(lab, 'one-bucket-denied'), 'yes')
+})
+
+test('같은 데이터를 읽는 다른 작업과 로그 그룹의 흔한 ARN 모양도 걸린다', () => {
+  for (const [name, kind] of [['all-log-groups', 'CloudWatch 로그'], ['log-insights', 'CloudWatch 로그'], ['table-batches', 'DynamoDB 테이블']]) assert.ok(find(lab, name, 'data')?.evidence.ko.startsWith(`${kind}.`), name)
+  assert.equal(find(lab, 'lambda-versions', 'config-secrets').evidence.ko, 'Lambda 환경변수')
+})
+
+test('버킷의 객체 ARN으로 막아도 GetObject만 막힌 것을 알아본다', () => {
+  assert.equal(files(lab, 'object-arn-denied'), 'version')
+  assert.match(find(lab, 'object-arn-denied', 'data').evidence.ko, /버전 지정 다운로드는 가능/)
+  // 액세스 포인트로는 될 수 있어서 막혔다고 하지 않는다
+  assert.equal(files(lab, 'object-arns-denied'), 'cond')
 })
 
 test('조건이 붙은 읽기는 조건이 맞을 때만으로 나온다', () => {

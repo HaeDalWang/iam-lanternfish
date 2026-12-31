@@ -60,11 +60,13 @@ The tool looks at which actions are allowed without a target restriction, not at
 
 | Finding | Actions |
 | --- | --- |
-| Downloads all data | `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`, `Query`, `GetItem`, `sqs:ReceiveMessage`, `logs:GetLogEvents`, `FilterLogEvents` |
-| Reads secrets written in settings | `lambda:ListFunctions`, `GetFunction`, `GetFunctionConfiguration`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`, `DescribeLaunchTemplateVersions`, `codebuild:BatchGetProjects` |
+| Downloads all data | `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`, `Query`, `GetItem`, `BatchGetItem`, `PartiQLSelect`, `sqs:ReceiveMessage`, `logs:GetLogEvents`, `FilterLogEvents`, or both `logs:StartQuery` and `GetQueryResults` |
+| Reads secrets written in settings | `lambda:ListFunctions`, `GetFunction`, `GetFunctionConfiguration`, `ListVersionsByFunction`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`, `DescribeLaunchTemplateVersions`, `GetLaunchTemplateData`, `codebuild:BatchGetProjects` |
 
 - `ViewOnlyAccess` and `SecurityAudit` match "Reads secrets written in settings" too, because a password written in an environment variable or in user data is visible to them.
 - A Role that only has `s3:GetObject` blocked can still download by version ID with `s3:GetObjectVersion` ([GetObject API documentation](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). It is shown as "only GetObject is blocked; downloads by version ID still work".
+- If only bucket ARNs (`arn:aws:s3:::*`) are blocked, an S3 access point may still allow reading. Whether one exists is not read, so this is shown as "only when conditions match".
+- Ways to read data with actions outside the table are not found.
 - Bucket policies and KMS key policies are not read. If they block access, the download may not work in practice.
 
 ### OIDC trust policies

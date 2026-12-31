@@ -60,11 +60,13 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 
 | 판정 | 작업 |
 | --- | --- |
-| 데이터 전체 내려받기 | `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`·`Query`·`GetItem`, `sqs:ReceiveMessage`, `logs:GetLogEvents`·`FilterLogEvents` |
-| 설정에 적힌 비밀값 읽기 | `lambda:ListFunctions`·`GetFunction`·`GetFunctionConfiguration`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`·`DescribeLaunchTemplateVersions`, `codebuild:BatchGetProjects` |
+| 데이터 전체 내려받기 | `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`·`Query`·`GetItem`·`BatchGetItem`·`PartiQLSelect`, `sqs:ReceiveMessage`, `logs:GetLogEvents`·`FilterLogEvents`, `logs:StartQuery`와 `GetQueryResults` 둘 다 |
+| 설정에 적힌 비밀값 읽기 | `lambda:ListFunctions`·`GetFunction`·`GetFunctionConfiguration`·`ListVersionsByFunction`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`·`DescribeLaunchTemplateVersions`·`GetLaunchTemplateData`, `codebuild:BatchGetProjects` |
 
 - `ViewOnlyAccess`와 `SecurityAudit`도 "설정에 적힌 비밀값 읽기"에 걸립니다. 환경변수나 사용자 데이터에 비밀번호를 적어 두었다면 같이 보이기 때문입니다.
 - `s3:GetObject`만 막은 Role은 버전 ID를 붙이면 `s3:GetObjectVersion`만으로 내려받을 수 있습니다([GetObject API 문서](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). 이때는 "GetObject만 막혀 있고 버전 지정 다운로드는 가능"으로 나옵니다.
+- 버킷 쪽 ARN(`arn:aws:s3:::*`)만 막으면 S3 액세스 포인트로는 읽을 수 있을지 모릅니다. 액세스 포인트가 있는지는 읽지 않으므로 "조건이 맞을 때만"으로 나옵니다.
+- 표에 없는 작업으로 읽는 길은 찾지 않습니다.
 - 버킷 정책과 KMS 키 정책은 읽지 않습니다. 거기서 막혀 있으면 실제로는 내려받지 못할 수 있습니다.
 
 ### OIDC 신뢰 정책

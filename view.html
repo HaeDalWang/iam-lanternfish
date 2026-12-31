@@ -6,7 +6,7 @@
 <title>IAM lanternfish</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#111113);--pane:light-dark(#fafafa,#18181b);--soft:light-dark(#f4f4f5,#27272a);--line:light-dark(#e4e4e7,#303036);--edge:light-dark(#d4d4d8,#3f3f46);--fg:light-dark(#18181b,#f4f4f5);--dim:light-dark(#5f5f68,#a1a1aa);--amb:light-dark(#854900,#fbbf24);--ambf:light-dark(#fff3d6,#3a2c0c);--red:light-dark(#b42318,#fb8a80);--redf:light-dark(#fee4e2,#431b18);--blu:light-dark(#1d4ed8,#8ab4ff);--bluf:light-dark(#e8efff,#17233f)}
-*{box-sizing:border-box}
+*{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;height:100vh;display:grid;grid:auto minmax(0,1fr)/minmax(0,1fr) 400px;font:14px/1.5 -apple-system,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-variant-numeric:tabular-nums;background:var(--bg);color:var(--fg)}
 body.wide{grid-template-columns:minmax(0,1fr)}body.wide #side{display:none}
 button,input,select{font:inherit;color:inherit}button{background:none;border:0;padding:0;text-align:left;cursor:pointer}
@@ -190,6 +190,19 @@ const part=(title,kids,n=kids.length)=>kids.length?[el('h3','',`${title} (${n})`
 /** 컴퓨트 → 그 컴퓨트가 쓰는 Role */
 const used=(ps)=>ps.filter(x=>servers(x.arn).length).map(x=>el('div','lane',null,el('div','nodes',null,servers(x.arn).map(c=>button('node s1',c.id,computeShort(c),el('small','',c.type)))),arrow(t('uses')),node(x.arn)))
 const group=(title,ps)=>ps.length?[el('h3','',`${title} (${ps.length})`),el('div','nodes',null,ps.map(x=>node(x.arn)))]:[]
+/** 이 연결을 따라 넘어갈 수 있는 주체 전부 */
+const reach=(arn,cond)=>{const all=new Set([arn]);for(const a of all)for(const h of D.hops)if(h.from===a&&(cond||!h.conditional))all.add(h.to);return[...all].slice(1).map(a=>byArn[a]).filter(Boolean)}
+/** S3 파일을 전부 내려받을 수 있는 주체를 이유별로. 한 주체는 가장 먼저 맞는 한 곳에만 들어간다. */
+function downloaders(ps){
+  const g={admin:[],yes:[],version:[],later:[],cond:[],unknown:[]},reads=(x)=>['yes','version'].includes(x.files)||has(x.arn,'power-admin')
+  for(const x of ps.filter(x=>!x.serviceLinked)){
+    const k=has(x.arn,'power-admin')?'admin':x.files&&x.files!=='cond'?x.files
+      :['power-raise','power-escalate'].some(r=>has(x.arn,r))||x.path?.every(h=>!h.conditional)||reach(x.arn).some(reads)?'later'
+      :x.files||x.path||has(x.arn,'power-admin-cond')||reach(x.arn,true).some(y=>reads(y)||y.files)?'cond':has(x.arn,'policy-unread')?'unknown':null
+    if(k)g[k].push(x)
+  }
+  return g
+}
 const pickOf=(ps,r)=>ps.filter(p=>has(p.arn,r))
 const idp=(ps)=>ps.filter(p=>p.trusts.some(t=>t.kind==='Federated'))
 const ASK={
@@ -203,8 +216,8 @@ const ASK={
     a:(p)=>{const s=pickOf(p,'power-secrets'),n=s.filter(x=>servers(x.arn).length).length;return t(n?'ask.secrets.a-on':'ask.secrets.a',{n:s.length,on:n})},
     body:(p)=>{const s=pickOf(p,'power-secrets');return[...part(t('ask.secrets.on'),used(s)),...group(t('ask.secrets.off'),s.filter(x=>!servers(x.arn).length))]}},
   files:{rules:['power-data'],
-    a:(p)=>{const s=p.filter(x=>['yes','version'].includes(x.files)),cond=p.filter(x=>x.files==='cond').length;return t(cond?'ask.files.a-cond':'ask.files.a',{n:s.length,admin:pickOf(s,'power-admin').length,cond})},
-    body:(p)=>{const s=(how)=>p.filter(x=>x.files===how&&!has(x.arn,'power-admin')),free=s('yes');return p.some(x=>x.files)?[el('p','dim',t('ask.files.limit')),...part(t('ask.secrets.on'),used(free)),...group(t('ask.files.yes'),free.filter(x=>!servers(x.arn).length)),...group(t('ask.files.version'),s('version')),...group(t('ask.files.cond'),s('cond')),...group(t('ask.files.admin'),pickOf(p,'power-admin').filter(x=>x.files))]:[]}},
+    a:(p)=>{const g=downloaders(p);return[t(g.cond.length?'ask.files.a-cond':'ask.files.a',{n:g.admin.length+g.yes.length+g.version.length,later:g.later.length,cond:g.cond.length}),g.unknown.length&&t('ask.files.unknown-n',{n:g.unknown.length})].filter(Boolean).join(', ')},
+    body:(p)=>{const g=downloaders(p),b=[...part(t('ask.secrets.on'),used(g.yes)),...group(t('ask.files.yes'),g.yes.filter(x=>!servers(x.arn).length)),...['version','admin','later','cond','unknown'].flatMap(k=>group(t('ask.files.'+k),g[k]))];return b.length?[el('p','dim',t('ask.files.limit')),...b]:[]}},
   unused:{rules:['unused'],
     a:(p)=>t('ask.unused.a',{n:pickOf(p,'unused').length}),
     body:(p)=>{const u=pickOf(p,'unused'),hot=u.filter(x=>rank(x.arn)<2),rest=u.filter(x=>rank(x.arn)>=2),row=(x)=>link(x.arn,name(x.arn),lastUsedText(x));return[...part(t('ask.unused.hot'),hot.map(x=>{const b=row(x);b.append(el('div','',null,chips(x.arn,[...HOT,'power-secrets','power-data'])));return b})),...part(t('ask.unused.rest'),rest.sort((a,b)=>(a.lastUsed??'').localeCompare(b.lastUsed??'')).map(row))]}},
