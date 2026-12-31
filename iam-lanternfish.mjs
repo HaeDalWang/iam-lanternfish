@@ -117,7 +117,8 @@ async function readAccount(profile) {
     // 이 서비스를 신뢰하는 Role이 없으면 이어질 것도 없으므로 묻지 않는다
     if (g.RoleDetailList.some((x) => list(x.AssumeRolePolicyDocument.Statement).some((st) => list(st.Principal?.Service).includes('pods.eks.amazonaws.com'))))
       await podIdentities(profile, region).then((all) => all.forEach((a) => {
-        for (const role of new Set([a.role, a.target].filter(Boolean))) add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, role)
+        add('EKS', `${a.ns}/${a.sa} (${a.cluster})`, a.role)
+        if (a.target) add('EKS', `${a.ns}/${a.sa} (${a.cluster}, 대상 Role)`, a.target)
       }), (e) => miss(`EKS Pod Identity ${region}`, why(e)))
     const recording = await aws(profile, region, 'configservice', 'describe-configuration-recorder-status')
       .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(`Lambda·ECS ${region}`, why(e)) })
@@ -570,6 +571,7 @@ const limits = [
   '시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈',
   '관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐',
   'EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 표시함: 실제로 그 파드가 떠 있는지는 확인하지 않음',
+  'AWS가 조건을 정해 둔 제공자와 EKS 말고 다른 OIDC 제공자(Google, 직접 운영하는 GitLab 등)는 열려 있는지 판정하지 않음',
   '최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈',
 ]
 const head = { generatedAt: new Date().toISOString(), accounts, regions, notRead, limits }

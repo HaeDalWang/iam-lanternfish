@@ -45,10 +45,13 @@ for (const [host, claim, wide, narrow, rule] of PROVIDERS) test(`${host.split('/
 test('GitHub: 조직을 정하지 않는 값은 걸린다', () => {
   for (const sub of ['repo:acme*', 'repo:*/web:*', 'environment:prod', '*:acme/web']) assert.equal(ask(GITHUB, like(GITHUB, 'sub', sub)), 'trust-github', sub)
   for (const sub of ['repo:acme/*', 'repo:acme@1234/web@5678:ref:refs/heads/main', 'repository_owner:acme:*']) assert.equal(ask(GITHUB, like(GITHUB, 'sub', sub)), undefined, sub)
+  assert.equal(ask(GITHUB, { StringEquals: { [`${GITHUB}:sub`]: 'environment:prod' } }), 'trust-github')
   assert.equal(ask(GITHUB, { StringNotEquals: { [`${GITHUB}:sub`]: 'repo:acme/web' } }), 'trust-github')
   assert.equal(ask(GITHUB, { StringLikeIfExists: { [`${GITHUB}:job_workflow_ref`]: 'acme/*' } }), 'trust-github')
   assert.equal(ask(GITHUB, { StringEquals: { [`${GITHUB}:repository_owner_id`]: '1234' } }), undefined)
 })
+
+test('제공자 주소가 /로 끝나도 같은 제공자로 본다', () => assert.equal(ask('sts.windows.net/33e01921-4d64-4f8c-a055-5bdaffd5e33d/'), 'trust-oidc'))
 
 test('표에 없는 제공자는 판정하지 않는다', () => assert.equal(ask('gitlab.example.com'), undefined))
 
@@ -65,7 +68,8 @@ test('신뢰 정책이 열린 Role은 관리자급이면 즉시 확인이고, IR
   assert.deepEqual(names('eks-any-pod'), ['EKS 모든 파드'])
   assert.deepEqual(names('eks-one-team'), ['EKS team-a/*', 'EKS team-b/api'])
   assert.deepEqual(names('pod-identity'), ['EKS web/api (lab)'])
-  assert.deepEqual(names('unrelated'), ['EKS web/api (lab)'])
+  assert.deepEqual(names('unrelated'), ['EKS web/api (lab, 대상 Role)'])
+  assert.equal(new Set(compute.map((c) => c.id)).size, compute.length)
   assert.deepEqual(r.notRead, [])
 })
 

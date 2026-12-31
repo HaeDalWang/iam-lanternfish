@@ -43,8 +43,8 @@ for (const id of ['22ejnvnnturfmt6km08idd0nt4hekbn7', '23e3sd27sju1hoou6ohfs68vb
   PROVIDERS[`rh-oidc.s3.us-east-1.amazonaws.com/${id}`] = [['sub', namesNamespace]]
 for (const id of ['2f785sojlpb85i7402pk3qogugim5nfb', '2c51blsaqa9gkjt0o9rt11mle8mmropu']) PROVIDERS[`oidc.op1.openshiftapps.com/${id}`] = [['sub', namesNamespace]]
 
-/** 신뢰 정책의 Federated 값에서 제공자 주소만 뗀다 */
-export const providerOf = (who) => who.split(':oidc-provider/')[1] ?? who
+/** 신뢰 정책의 Federated 값에서 제공자 주소만 뗀다. Azure 주소는 /로 끝난다. */
+export const providerOf = (who) => (who.split(':oidc-provider/')[1] ?? who).replace(/\/$/, '')
 
 /** 이 조건 키에 적힌 값들. 같은 키가 여러 연산자에 있으면 모두 맞아야 하므로 묶음을 나눠 돌려준다. */
 function valuesOf(condition, key, isAlwaysSent) {
@@ -69,7 +69,7 @@ export function openTrust({ kind, who, condition }) {
   const seen = claims.map(([claim, isNarrow]) => {
     const groups = valuesOf(condition, claim.includes(':') ? claim : `${host}:${claim}`, ['sub', 'aud'].includes(claim))
     // StringEquals에 적은 *는 글자 그대로라 아무 토큰도 맞지 않는다
-    return { claim, groups, isLimited: groups.some((vs) => vs.length && vs.every((v) => (v.isLike ? isNarrow(v.value) : true))) }
+    return { claim, groups, isLimited: groups.some((vs) => vs.length && vs.every((v) => (!v.isLike && hasWildcard(v.value)) || isNarrow(v.value))) }
   })
   if (seen.some((s) => s.isLimited)) return
   const wide = seen.flatMap((s) => s.groups.flat().map((v) => `${s.claim}: ${v.value}`))
