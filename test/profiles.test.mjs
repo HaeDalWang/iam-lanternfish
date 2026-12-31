@@ -37,6 +37,16 @@ test('하나만 실패하면 나머지는 계속하고 끝에 한 줄로 알린�
   assert.deepEqual(rest.accounts.map((a) => a.id), ['111122223333'])
   assert.deepEqual(notes(rest.stdout), [EXPIRED('acme-shared')])
   assert.equal(rest.counts.principals, one.counts.principals)
+  // aws가 아무것도 출력하지 않아도 나머지는 계속한다
+  const silent = run(temp(), { DEMO_SILENT: 'get-caller-identity', DEMO_DENY_PROFILE: 'acme-shared' }, 'acme-shared,acme-prod')
+  assert.deepEqual([silent.accounts.length, notes(silent.stdout).length], [1, 1])
+})
+
+test('컴퓨트까지 읽다가 실패하면 다른 프로필로 다시 읽지 않는다', () => {
+  // 다시 읽으면 먼저 쌓인 컴퓨트와 기록이 두 번 나온다
+  const half = start(['--profiles', 'acme-prod-again,acme-prod', '--out', temp()], fakeAws({ DEMO_SILENT: 'describe-instances', DEMO_DENY_PROFILE: 'acme-prod-again' }))
+  assert.equal(half.status, 1)
+  assert.match(half.stderr, /^못 읽음: acme-prod-again 계정 전체: .*\n$/)
 })
 
 test('전부 실패하면 프로필마다 한 줄씩 알리고 끝난다', () => {
