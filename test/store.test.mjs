@@ -7,7 +7,7 @@ import { saveAccount } from '../store.mjs'
 const { id, iam } = accounts()['acme-lab']
 /** 느린 디스크. 저장이 끝난 것만 saved에 남는다. */
 const slow = (saved, fail) => ({
-  syncResourceList: () => sleep(1),
+  syncResourceList: async (account, { resourceType }) => { await sleep(1); if (fail?.(`list:${resourceType}`)) throw new Error('disk full') },
   saveResourceMetadata: async (account, arn, key, value) => { await sleep(1); if (fail?.(arn)) throw new Error('disk full'); saved.push({ arn, key, value }) },
 })
 
@@ -28,4 +28,5 @@ test('사용자가 없는 계정도 끝난다', async () => {
 test('사용자를 저장하지 못하면 실패로 끝난다', async () => {
   await assert.rejects(saveAccount(slow([], (arn) => arn.endsWith('/admin.kim')), id, iam), /disk full/)
   await assert.rejects(saveAccount(slow([], (arn) => arn.endsWith('/lambda-admin')), id, iam), /disk full/)
+  for (const type of ['user', 'role']) await assert.rejects(saveAccount(slow([], (what) => what === `list:${type}`), id, iam), /disk full/)
 })

@@ -21,7 +21,7 @@ npm test           # runs the real tool against made-up accounts
 npm run demo       # rebuilds docs/demo; open docs/demo/index.html in a browser
 ```
 
-Tests and the demo never reach AWS. `demo/bin/aws` is a stand-in for the AWS CLI that answers from `demo/acme.mjs`:
+Comments, test names, and demo output are in Korean; `text.json` has every message in both languages. Tests and the demo never reach AWS. `demo/bin/aws` is a stand-in for the AWS CLI that answers from `demo/acme.mjs`:
 
 | Account | Used for |
 | --- | --- |
@@ -75,7 +75,10 @@ Run `node --test test/leave-org.test.mjs`. It should fail because the first list
   p.anywhere.has('organizations:LeaveOrganization') && 'leave-org',
   ```
 
-- `ORDER` lists the rules in the order the screen shows them. Add `'power-leave-org'`. The name is `power-` plus the name you used in `powersOf`.
+  `p.anywhere` also counts "every bucket" (`arn:aws:s3:::*`) as no limit. It does **not** hold actions that need a condition such as MFA. If your rule leaves those out, add that to "What it does not do yet" in both READMEs. Full admins get only the admin rule, so they never reach your line.
+- `ORDER` lists the rules in the order the screen shows them, from most to least important. Add `'power-leave-org'` next to a rule of similar weight. The name is `power-` plus the name you used in `powersOf`.
+- **Risk level:** search for ``add(w !== 'secrets'``. A `power-` rule is `medium`, and becomes `high` when the principal is attached to compute or open to outsiders. That fits permissions close to admin. If yours is weaker, keep it at `medium` there, as `secrets` does. If everything is red, nobody can decide.
+- `view.html` shows a new rule by itself in the map and in the details. Its lists `HOT` (more important rules) and the chips in the table are chosen by hand; leave them unless the rule belongs there.
 
 Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin are built from `hops` in `iam-lanternfish.mjs`.
 
@@ -87,9 +90,11 @@ Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin 
 "rule.power-leave-org.tag": {"ko": "…", "en": "Can leave the organization"},
 ```
 
-**5. Run `npm test`.** Your test should pass, and so should all the others.
+`title` names the rule in lists, `why` explains it in the details, and `tag` is the short label on a Role.
 
-**6. Update what readers see:** the list of rules in `docs/how-it-works.md` and `docs/how-it-works.ko.md`, both READMEs if a limit changed, and `npm run demo`.
+**5. Run `npm test`** (about a minute). Your test should pass. `test/demo.test.mjs` may fail if your rule also flags a Role in the public demo, for example `partner-support`, which has `PowerUserAccess`. If that Role really has the risk, update the number of new findings in that test. If not, the rule is too wide.
+
+**6. Update what readers see:** the risk level table in `docs/how-it-works.md` and `docs/how-it-works.ko.md` (English is fine there too), both READMEs if a limit changed, and `npm run demo`. Commit the files it changes in `docs/demo`.
 
 ## What we check in a pull request
 
@@ -117,7 +122,7 @@ It picks random principals, actions, and resources, and asks AWS about each with
 | `saidYesButDenied` | The tool said yes and AWS said no |
 | `notCompared` | Left out, with the reason: `conditional` (the tool answered "when conditions match"), `unresolvedCondition` (AWS denied it, but a condition value was missing), `blockedByScp`, or an AWS error name |
 
-KMS actions and `sts:AssumeRole` are never picked. They also depend on the key policy or the trust policy, which the simulator does not check for Roles.
+KMS actions and the `sts` actions for entering a Role are never picked. They also depend on the key policy or the trust policy, which the simulator does not check for Roles.
 
 ## License
 

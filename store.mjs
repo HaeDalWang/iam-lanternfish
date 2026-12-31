@@ -24,8 +24,10 @@ export async function saveAccount(store, id, details) {
   const last = g.UserDetailList.at(-1)?.Arn
   const { promise: usersSaved, resolve, reject } = Promise.withResolvers()
   if (!last) resolve()
-  const watched = Object.create(store, { saveResourceMetadata: { value: async (account, arn, key, value) => {
-    // 기다리지 않는 저장이 실패하면 잡을 곳이 없으므로 사용자 쪽 오류는 usersSaved로 넘긴다
+  // 기다리지 않는 저장이 실패하면 잡을 곳이 없으므로 사용자 쪽 오류는 usersSaved로 넘긴다
+  const watched = Object.create(store, { syncResourceList: { value: async (account, options, arns) => {
+    await store.syncResourceList(account, options, arns).catch((e) => { if (options.resourceType !== 'user') throw e; reject(e) })
+  } }, saveResourceMetadata: { value: async (account, arn, key, value) => {
     await store.saveResourceMetadata(account, arn, key, value).catch((e) => { if (!users.has(arn)) throw e; reject(e) })
     if (arn === last && key === 'metadata') resolve()
   } } })

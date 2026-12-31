@@ -21,6 +21,8 @@ const { values: opt } = parseArgs({ options: {
 } })
 if (opt.help) { console.log(HELP); process.exit(0) }
 const stop = (message) => { console.error(message); process.exit(1) }
+// 저장된 파일을 읽다가 난 오류에는 계정 번호와 Role 이름이 든 경로가 있다. 오류 이름만 알린다.
+process.on('uncaughtException', (e) => stop(`Could not read the saved result (${e.code ?? e.name}). Run iam-lanternfish again.`))
 const wanted = Number(opt.cases)
 if (!Number.isInteger(wanted) || wanted < 1) stop('--cases must be a positive whole number.')
 if (!Number.isInteger(Number(opt.seed))) stop('--seed must be a whole number.')
@@ -28,7 +30,7 @@ if (!Number.isInteger(Number(opt.seed))) stop('--seed must be a whole number.')
 const run = promisify(execFile)
 /** 오류 문장에는 ARN이 들어 있으므로 오류 이름만 남긴다 */
 const aws = (...args) => run('aws', [...args, '--profile', opt.profile, '--region', 'us-east-1', '--output', 'json'], { maxBuffer: 2 ** 28 })
-  .then((r) => JSON.parse(r.stdout), (e) => { throw new Error(e.code === 'ENOENT' ? 'NoAwsCli' : String(e.stderr).match(/An error occurred \((\w+)\)/)?.[1] ?? 'Failed') })
+  .then((r) => { try { return JSON.parse(r.stdout) } catch { throw new Error('UnreadableAnswer') } }, (e) => { throw new Error(e.code === 'ENOENT' ? 'NoAwsCli' : String(e.stderr).match(/An error occurred \((\w+)\)/)?.[1] ?? 'Failed') })
 
 const root = resolve(opt.out)
 let runs = []
@@ -54,8 +56,11 @@ const pick = (from) => from[random(from.length)]
 const unread = new Set(map.findings.filter((f) => f.rule === 'policy-unread').map((f) => f.principal))
 const people = map.principals.filter((p) => p.account === account && !p.serviceLinked && !unread.has(p.arn))
 if (!people.length) stop('This account has no user or Role to compare.')
+// 저장된 데이터가 빠져 있으면 모두 '못 함'으로 계산되어 AWS와 같아 보인다
+const stored = new Set((await client.allAccounts()).includes(account) ? await client.getAllPrincipalsInAccount(account) : [])
+if (people.some((p) => !stored.has(p.arn))) stop('The saved IAM data is incomplete. Run iam-lanternfish again.')
 // KMS 키와 Role은 그쪽 정책(키 정책, 신뢰 정책)도 허용해야 쓸 수 있는데 시뮬레이터는 Role의 리소스 정책을 보지 않는다
-const needsOther = (action) => action.startsWith('kms:') || action === 'sts:AssumeRole'
+const needsOther = (action) => /^(kms:|sts:(AssumeRole|AssumeRoot|SetContext|TagSession|SetSourceIdentity))/.test(action)
 const actions = []
 for (const s of await iamServiceKeys()) for (const n of await iamActionsForService(s)) if (!needsOther(`${s}:${n}`)) actions.push(`${s}:${n}`)
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { before, test } from 'node:test'
@@ -56,4 +56,20 @@ test('이 계정의 결과가 없으면 먼저 점검하라고 알린다', () =>
   const { status, stderr } = start(['--profile', 'acme-prod', '--out', out], fakeAws(), tool)
   assert.equal(status, 1)
   assert.match(stderr, /Run iam-lanternfish with the same profile first/)
+})
+
+test('저장된 데이터가 없거나 깨졌으면 비교하지 않고, 오류에 이름을 남기지 않는다', () => {
+  const broken = mkdtempSync(join(tmpdir(), 'iam-lanternfish-test-'))
+  const { dir } = run(broken, {}, 'acme-lab')
+  const again = () => start(['--profile', 'acme-lab', '--out', broken, '--cases', '20'], fakeAws(), tool)
+  const role = join(dir, 'iam-data', 'aws', 'aws', 'accounts', '222233334444', 'iam', 'role')
+  for (const name of readdirSync(role)) writeFileSync(join(role, name, 'metadata.json'), '{"arn": "arn:aws:iam::222233334444:role/x"')
+  const damaged = again()
+  assert.deepEqual([damaged.status, damaged.stdout], [1, ''])
+  assert.match(damaged.stderr, /^Could not read the saved result \(\w+\)/)
+  assert.ok(!damaged.stderr.includes('222233334444'))
+  rmSync(join(dir, 'iam-data'), { recursive: true })
+  const missing = again()
+  assert.deepEqual([missing.status, missing.stdout], [1, ''])
+  assert.match(missing.stderr, /incomplete/)
 })
