@@ -35,7 +35,9 @@ test('못 한다고 했는데 되는 것과 된다고 했는데 안 되는 것�
 test('결과에 계정 번호와 이름이 남지 않는다', () => {
   assert.match(allowed.result.differences[0].principal, /^arn:aws:iam::\*{12}:(user|role)\/#\d+$/)
   const { id, iam } = accounts()['acme-lab']
-  for (const secret of [id, ...iam.RoleDetailList.map((r) => `/${r.RoleName}`), ...iam.UserDetailList.map((u) => `/${u.UserName}`), 'app-', 'team-policy']) assert.ok(!allowed.stdout.includes(secret), secret)
+  // 작업 이름은 찍어도 된다. app-integrations 같은 서비스 이름이 아래 이름과 겹치지 않게 뺀다.
+  const printed = allowed.stdout.replace(/"action": "[^"]*"/g, '')
+  for (const secret of [id, ...iam.RoleDetailList.map((r) => `/${r.RoleName}`), ...iam.UserDetailList.map((u) => `/${u.UserName}`), 'app-', 'team-policy']) assert.ok(!printed.includes(secret), secret)
 })
 
 test('같은 --seed는 같은 것을 비교한다', () => {
