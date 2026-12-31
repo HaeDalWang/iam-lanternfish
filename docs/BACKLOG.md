@@ -1,0 +1,91 @@
+# 백로그
+
+`[duet]`이 붙은 항목은 클라우드 에이전트가 맡는다. 위에서부터 하나씩 하고, 앞 항목이 합쳐진 뒤 다음 항목을 시작한다. 같은 파일(`iam-lanternfish.mjs`, `rules.json`, `view.html`)을 고치기 때문이다.
+
+## 모든 항목에 적용
+
+- `duet/<이름>` 브랜치에서 하고 PR을 연다. `main` 푸시와 머지는 하지 않는다.
+- AWS 계정이 없다. `demo/acme.mjs`에 가상 데이터를 더하고 `npm test`로 확인한다. 실제 계정 번호, 회사 이름, 사람 이름을 넣지 않는다.
+- AWS에는 읽기 명령만 보낸다. `lambda:ListFunctions`, `lambda:GetFunction*`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`, `ssm:GetParameter*`, `secretsmanager:GetSecretValue`는 부르지 않는다. 응답에 비밀값이 담길 수 있다.
+- 틀리게 "안전하다"고 하는 것이 가장 나쁜 오류다. 모르면 모른다고 표시한다.
+- 새 판정마다 걸리는 예와 걸리지 않는 예를 하나씩 테스트에 넣는다.
+- 새 의존성과 프레임워크를 넣지 않는다. 화면은 `DESIGN.md`를 따른다.
+- 화면이 바뀌면 PR에 라이트·다크 캡처를 붙인다. 한국어 문구는 초안으로 두고 PR에 목록을 적는다. 합치기 전에 사람이 검사한다.
+- 끝나면 한국어·영어 README와 동작 원리 문서, `npm run demo` 결과를 같이 고친다.
+
+## 할 일
+
+### [duet] 1. 파일·데이터를 빼낼 수 있는 권한 표시
+
+지금은 S3 읽기 판정이 없다. `ReadOnlyAccess`는 SSM 파라미터 때문에만 걸리고, `AmazonS3ReadOnlyAccess`만 붙은 Role은 이 이유로는 걸리지 않는다.
+
+정책 이름이 아니라 허용된 작업으로 판정하고, 기준을 둘로 나눈다.
+
+- **바로 내려받음**: 대상 제한 없는 `s3:GetObject`, `s3:GetObjectVersion`, `dynamodb:Scan`·`Query`·`GetItem`, `sqs:ReceiveMessage`, `logs:GetLogEvents`·`FilterLogEvents`
+- **설정에 적힌 비밀값을 읽음**: `lambda:ListFunctions`·`GetFunction`·`GetFunctionConfiguration`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`·`DescribeLaunchTemplateVersions`, `codebuild:BatchGetProjects`. `ViewOnlyAccess`와 `SecurityAudit`도 여기에 걸려야 한다.
+
+주의할 것:
+
+- `s3:GetObject`만 Deny해도 버전 ID를 붙인 다운로드는 `s3:GetObjectVersion`으로 된다([GetObject API 문서](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html)). 이 경우 "GetObject만 막혀 있고 버전 지정 다운로드는 가능"이라고 보여 준다.
+- 버킷 정책과 KMS 키 정책은 반영하지 않으므로 그 한계를 근거 옆에 적는다.
+- 외부에서 조건 없이 assume할 수 있거나 컴퓨트에 붙어 있으면 위험도를 올린다. 작업 이름만으로 `즉시 확인`을 주지 않는다. 전부 빨간색이면 판단할 수 없다.
+
+끝난 기준: 가상 회사에 `ReadOnlyAccess`, `ViewOnlyAccess`, `ReadOnlyAccess` + `s3:GetObject` Deny인 Role이 있고 셋이 서로 다르게 나온다. 버킷 하나만 읽는 Role은 걸리지 않는다. 핵심 질문에 "누가 S3 파일을 전부 내려받을 수 있나?"가 있다.
+
+### [duet] 2. "이 권한이 뚫리면 어디까지 되나"를 지도에 표시
+
+사용자나 Role을 고르면 침해 때 할 수 있는 일을 묶음으로 보여 준다. 침해 대응 중에 가장 먼저 묻는 질문이다.
+
+- **데이터 유출**: 1번의 결과. 스냅샷 외부 공유(`ec2:ModifySnapshotAttribute`, `rds:ModifyDBSnapshotAttribute`)도 넣는다.
+- **다른 권한 얻기**: 지금의 관리자 경로에 이미 돌고 있는 컴퓨트를 이용하는 길을 더한다. `ssm:SendCommand`·`ssm:StartSession`(EC2), `lambda:UpdateFunctionCode`(Lambda), `ecs:ExecuteCommand`(ECS)로 그 컴퓨트의 Role을 얻는다. 실제로 붙어 있는 컴퓨트를 읽었을 때만 연결한다. SSM 에이전트나 ECS Exec 설정을 확인하지 못했으면 "조건이 맞을 때만"으로 표시한다.
+- **계속 남아 있기**: `iam:CreateAccessKey`, `iam:CreateUser`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`, `iam:UpdateAssumeRolePolicy`
+- **흔적 지우기**: `cloudtrail:StopLogging`·`DeleteTrail`·`PutEventSelectors`, `guardduty:DeleteDetector`, `config:StopConfigurationRecorder`
+- **삭제·비용**: `s3:DeleteObject`·`DeleteObjectVersion`, `kms:ScheduleKeyDeletion`, `ec2:RunInstances`, `bedrock:InvokeModel`
+
+끝난 기준: 고른 항목의 오른쪽 칸에 묶음 5개가 가능·조건부·불가로 나온다. 핵심 질문에 "외부에서 들어온 사람이 어디까지 갈 수 있나?"가 있다. 조회 실패한 부분은 "불가"가 아니라 "모름"으로 나온다.
+
+### [duet] 3. 조치 명령 복사
+
+위험 항목마다 바로 붙여 넣을 수 있는 AWS CLI 명령을 보여 준다. **도구는 명령을 실행하지 않는다.** 읽기 전용이라는 약속은 그대로다.
+
+- **먼저 중지(되돌릴 수 있음)**: 사용자·Role에 `AWSDenyAll` 붙이기, 액세스 키 `Inactive`로 바꾸기. 되돌리는 명령을 바로 옆에 둔다.
+- **그다음 삭제(되돌릴 수 없음)**: 접어 둔다. 순서는 현재 설정을 파일로 백업 → 정책 떼기 → 인스턴스 프로파일에서 빼기 → 삭제다. 백업이 실패하면 다음 명령으로 넘어가지 않게 만든다.
+- 명령마다 그 계정을 읽은 `--profile`을 넣고, 실행 전에 계정 번호가 맞는지 확인하는 줄을 앞에 둔다.
+- 컴퓨트에 붙어 있거나 최근 7일에 assume된 Role은 "지금 쓰는 중"이라고 명령 위에 적는다.
+- Service-Linked Role에는 명령을 내지 않는다.
+- 이름과 ARN은 셸에서 안전하게 작은따옴표로 감싼다. IAM 이름 규칙에 맞지 않는 값이면 명령을 만들지 않는다.
+- 파일로 연 화면(`file://`)에서 클립보드가 막히면 글자를 선택해 준다.
+- `findings.json`에도 같은 명령을 넣는다. 되돌릴 수 있는지를 함께 적는다.
+
+끝난 기준: 사용자, Role, 컴퓨트에 붙은 Role, Service-Linked Role의 명령을 테스트가 글자 그대로 비교한다. 따옴표·`;`·`$( )`가 든 이름으로 명령이 만들어지지 않는 것도 테스트한다.
+
+### [duet] 4. 액세스 키 나이 표시
+
+- 활성 키마다 나이와 마지막 사용일을 보여 준다. IAM 자격 증명 보고서를 쓸지 `iam:ListAccessKeys` + `iam:GetAccessKeyLastUsed`를 쓸지는 AWS 문서로 비교하고 PR에 이유를 적는다. 자격 증명 보고서는 `iam:GenerateCredentialReport`를 불러야 한다.
+- 키 ID는 뒤 4자리만 화면에 둔다. 3번 명령에는 전체 ID가 필요하므로 결과 파일에 담기는 것을 README의 결과물 주의에 적는다.
+- 기본 기준은 90일이고 근거를 코드 한 줄에 적는다. 루트 사용자의 키가 있으면 `즉시 확인`이다.
+- 필요한 권한 목록을 고친다. 권한이 없으면 이 부분만 `조회 실패`로 나온다.
+
+끝난 기준: 오래된 키, 새 키, 비활성 키, 권한 없음이 각각 다르게 나온다.
+
+### [duet] 5. 여러 계정 프로필 다듬기
+
+여러 프로필은 이미 된다(`--profiles a,b`). 계정을 넘는 경로도 이어진다. 다듬을 것은 아래다.
+
+- **버그**: 같은 계정을 가리키는 프로필을 둘 넣으면 사용자·Role과 위험이 두 번 나온다. `--profiles acme-prod,acme-prod`로 재현된다. 계정 번호로 하나만 남기고 무엇을 건너뛰었는지 알린다.
+- 프로필 하나가 로그인 만료로 실패해도 나머지는 계속한다. 끝에 어느 프로필이 왜 실패했는지 한 줄씩 보여 준다.
+- 화면의 계정 선택에 별칭과 계정 번호를 같이 보여 준다.
+- README 빠른 시작에 여러 계정 예시를 넣는다.
+
+끝난 기준: 중복 프로필, 하나만 실패, 전부 실패를 테스트한다.
+
+### [duet] 6. 영어 화면
+
+문구가 다 정해진 뒤에 한다.
+
+- 화면, `rules.json`, 터미널 출력, `findings.json`의 문구를 한국어·영어로 둔다. 번역 파일 하나로 모으고 라이브러리는 쓰지 않는다.
+- `--lang ko|en`으로 고르고, HTML 안에서도 바꿀 수 있게 한다. 결과 파일 하나에 두 언어를 같이 담는다.
+- `severity` 같은 값이 언어에 따라 바뀌면 지난 점검과 비교가 깨진다. 값은 언어와 무관한 이름으로 바꾸고, 옛 결과와도 비교되게 한다.
+- `<html lang>`도 같이 바뀐다.
+
+끝난 기준: 한쪽에만 있는 문구가 있으면 테스트가 실패한다. 한국어로 만든 결과와 영어로 만든 결과를 비교해도 신규·해소가 0이다. 영어 README가 영어 캡처를 쓴다.
