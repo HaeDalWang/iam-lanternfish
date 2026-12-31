@@ -10,6 +10,8 @@
   },
   "files": [
     "iam-lanternfish.mjs",
+    "permissions.mjs",
+    "store.mjs",
     "trust.mjs",
     "text.json",
     "text.mjs",
@@ -21,10 +23,12 @@
   "scripts": {
     "test": "node --test",
     "demo": "node demo/build.mjs",
-    "test:install": "node demo/install-check.mjs"
+    "test:install": "node demo/install-check.mjs",
+    "compare": "node tools/compare.mjs"
   },
   "dependencies": {
     "@actsecurity/iam-collect": "0.1.244",
+    "@actsecurity/iam-data": "0.22.202612301",
     "@actsecurity/iam-lens": "0.1.214"
   }
 }

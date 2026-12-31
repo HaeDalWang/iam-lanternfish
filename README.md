@@ -73,6 +73,8 @@ After the fix, a separate sample of 479 cases had 0 false "not allowed" results 
 
 These numbers only measure whether each single action is allowed. They do not measure risk ratings such as "can become admin". Those are checked only by tests on made-up data.
 
+You can run the same kind of comparison on your own account with `npm run compare`; it prints only counts and masked ARNs. See [CONTRIBUTING.md](CONTRIBUTING.md#compare-with-the-aws-policy-simulator). The numbers above were measured before this script existed, so they are not its output.
+
 ## What it does not do yet
 
 - Does not account for SCPs or RCPs. Permissions blocked by them may still appear as allowed.
@@ -101,6 +103,10 @@ These numbers only measure whether each single action is allowed. They do not me
 | [Cartography](https://github.com/cartography-cncf/cartography) | Collect non-IAM assets alongside IAM into Neo4j |
 | [iam-lens](https://github.com/act-security-labs/iam-lens) | Check individual requests from the command line (used by this tool for evaluation) |
 | [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | Use an official AWS tool to check who can access a specific resource |
+
+## Contributing
+
+You can add a rule and test it without an AWS account. See [CONTRIBUTING.md](CONTRIBUTING.md). If the tool missed something risky, please [report it privately](SECURITY.md).
 
 ## License
 

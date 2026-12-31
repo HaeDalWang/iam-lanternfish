@@ -1,0 +1,49 @@
+name: Not risky, but the tool flagged it / 안 위험한데 걸림
+description: The tool reported a risk that is not real / 실제로는 위험하지 않은 것을 위험하다고 함
+title: "False alarm: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real results.** Files in `out/` describe attack paths into your accounts. Rewrite the policy with made-up names and the account number `111122223333`.
+        **실제 결과를 붙이지 마세요.** `out/`의 파일에는 계정으로 들어가는 공격 경로가 적혀 있습니다. 정책은 지어낸 이름과 계정 번호 `111122223333`으로 바꿔 적어 주세요.
+
+        If the tool **missed** something risky, please use the [private report](https://github.com/HaeDalWang/iam-lanternfish/security/advisories/new) instead.
+        위험한 것을 **놓쳤다면** 위의 비공개 신고를 이용해 주세요.
+  - type: input
+    id: rule
+    attributes:
+      label: What it flagged / 무엇으로 걸렸나
+      description: The title on the screen or `rule` in findings.json / 화면의 제목이나 findings.json의 `rule`
+      placeholder: power-secrets
+    validations:
+      required: true
+  - type: textarea
+    id: policy
+    attributes:
+      label: Smallest policy that shows it, made-up names only / 재현되는 가장 작은 정책 (지어낸 이름만)
+      description: Include the trust policy and permission boundary if they matter / 신뢰 정책이나 권한 경계가 관련 있으면 같이
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is not risky / 왜 위험하지 않은가
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit / 버전이나 커밋
+      placeholder: 0.1.0
+    validations:
+      required: false
+  - type: checkboxes
+    id: masked
+    attributes:
+      label: Before you send / 보내기 전에
+      options:
+        - label: There are no real account numbers, names, or ARNs above / 실제 계정 번호, 이름, ARN이 없습니다
+          required: true

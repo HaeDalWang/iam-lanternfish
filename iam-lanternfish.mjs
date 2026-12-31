@@ -7,15 +7,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFile
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
-import { iamActionDetails, iamActionsForService, iamResourceTypeDetails, iamServiceKeys } from '@actsecurity/iam-data'
+import { ANY_NAME, ESCALATE, conditionOf, coversAll, details, fields, list, overlap, permissions } from './permissions.mjs'
+import { openStore, saveAccount } from './store.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
 import { irsaOf, openTrust } from './trust.mjs'
-import { getCollectClient, loadCollectConfigs, principalCan, whoCan } from '@actsecurity/iam-lens'
-// ponytail: iam-collect 내부 파일을 직접 부른다. 버전을 올릴 때 이 두 줄이 깨질 수 있다.
-// 설치 위치에 따라 node_modules가 다른 곳에 있으므로 Node가 찾은 경로를 기준으로 한다.
-const collect = import.meta.resolve('@actsecurity/iam-collect')
-const { AuthorizationDetailsSync } = await import(new URL('syncs/iam/authorizationDetails.js', collect))
-const { createStorageClient } = await import(new URL('persistence/util.js', collect))
+import { getCollectClient, loadCollectConfigs, whoCan } from '@actsecurity/iam-lens'
 
 const OPTIONS = {
   profiles: { type: 'string', default: 'default' },
@@ -47,7 +43,6 @@ if (!LANGS.includes(opt.lang)) stop(seeHelp(say('cli.bad-value', { name: `--lang
 const names = (text) => text.split(',').map((s) => s.trim()).filter(Boolean)
 const run = promisify(execFile)
 const day = 864e5
-const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
 const NO_CLI = say('cli.no-aws', { url: 'https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html' })
 /** 두 언어 문구를 담은 오류 */
 const told = (text) => Object.assign(new Error(text.ko), { text })
@@ -60,8 +55,6 @@ const aws = async (profile, region, ...args) => {
   })
   return JSON.parse(stdout || 'null')
 }
-/** 빈 Condition({} 또는 {"StringEquals": {}})은 조건이 없는 것과 같다 */
-const conditionOf = (st) => Object.values(st.Condition ?? {}).some((keys) => Object.keys(keys).length) ? st.Condition : undefined
 const why = (e) => e.text ?? asIs(String(e.stderr || e.message).trim().split('\n').at(-1).slice(0, 200))
 
 // ---------- 1. 읽기 ----------
@@ -80,12 +73,11 @@ mkdirSync(dir, { recursive: true, mode: 0o700 })
 // iam-collect는 저장할 때만 경로를 소문자로 바꾼다. 경로에 대문자가 있으면 리눅스에서 계정 목록이 비므로 소문자 상대 경로를 쓴다.
 process.chdir(dir)
 const storage = { type: 'file', path: 'iam-data' }
-const store = createStorageClient(storage, 'aws', true)
+const store = openStore(storage)
 // 설치 폴더는 읽기 전용일 수 있고 업데이트하면 지워지므로 사용자 캐시 폴더에 둔다
 const cacheRoot = process.env.XDG_CACHE_HOME || { darwin: join(homedir(), 'Library', 'Caches'), win32: process.env.LOCALAPPDATA }[process.platform] || join(homedir(), '.cache')
 const cache = join(cacheRoot, 'iam-lanternfish')
 mkdirSync(cache, { recursive: true })
-const enc = (d) => d && encodeURIComponent(JSON.stringify(d))
 
 /** AWS 관리형 정책의 한 버전은 내용이 바뀌지 않으므로 받아 두고 계속 쓴다 */
 async function managedPolicy(profile, p) {
@@ -198,19 +190,9 @@ async function readAccount(profile) {
     const lost = [...attached, x.PermissionsBoundary?.PermissionsBoundaryArn].filter((a) => a && !readable.has(a))
     if (lost.length) unread.set(x.Arn, lost.map((a) => a.split('/').at(-1)).join(', '))
   }
-  const raw = structuredClone(g)
-  for (const [l, k] of [['UserDetailList', 'UserPolicyList'], ['GroupDetailList', 'GroupPolicyList'], ['RoleDetailList', 'RolePolicyList']])
-    for (const x of g[l]) for (const p of x[k] ?? []) p.PolicyDocument = enc(p.PolicyDocument)
-  for (const r of g.RoleDetailList) r.AssumeRolePolicyDocument = enc(r.AssumeRolePolicyDocument)
-  for (const p of g.Policies) {
-    p.PolicyVersionList = p.PolicyVersionList.filter((v) => v.IsDefaultVersion)
-    for (const v of p.PolicyVersionList) v.Document = enc(v.Document)
-  }
-  await AuthorizationDetailsSync.execute(id, 'us-east-1', { accountId: id, partition: 'aws' }, store, undefined, {
-    clientPool: { client: () => ({ send: async () => ({ ...g, IsTruncated: false }) }) }, workerPool: null, writeOnly: false,
-  })
+  await saveAccount(store, id, g)
   accounts.push({ id, alias })
-  return raw
+  return g
 }
 const read = await Promise.all(profiles.map((p) => readAccount(p).catch((e) => {
   notRead.push({ account: p, what: say('miss.account'), reason: why(e) })
@@ -226,160 +208,6 @@ const client = await getCollectClient(configs, 'aws')
 const stored = await client.allAccounts()
 if (accounts.some((a) => !stored.includes(a.id))) stop(say('cli.store-lost', { all: accounts.map((a) => a.id).join(', '), found: stored.join(', ') || '-' }))
 
-/** 와일드카드가 든 두 문자열이 같은 문자열을 가리킬 수 있는가 */
-function overlap(a, b) {
-  let row = new Set([0])
-  const close = (s, i) => { for (const j of s) if (b[j] === '*') s.add(j + 1); return i }
-  close(row)
-  for (const c of a) {
-    const next = new Set()
-    if (c === '*') for (let j = Math.min(...row); j <= b.length; j++) next.add(j)
-    else for (const j of row) {
-      if (b[j] === '*') next.add(j)
-      if (j < b.length && (b[j] === c || b[j] === '?' || c === '?')) next.add(j + 1)
-    }
-    close(next)
-    if (!next.size) return false
-    row = next
-  }
-  return row.has(b.length)
-}
-const memo = new Map()
-const cached = (key, make) => memo.get(key) ?? memo.set(key, make()).get(key)
-const details = (action) => cached(action, async () => {
-  const [s, n] = action.split(':')
-  const d = await iamActionDetails(s, n).catch(() => null)
-  if (!d) return null
-  const templates = await Promise.all(d.resourceTypes.map(async (t) => (await iamResourceTypeDetails(s, t.name).catch(() => null))?.arn ?? '*'))
-  return { level: d.accessLevel, templates, arns: templates.map((t) => t.replace(/\$\{[^}]*\}/g, '*')) }
-})
-/** ARN을 콜론 6칸으로 나눈다. 와일드카드는 칸을 넘지 않고, 모자란 칸은 AWS가 *로 채운다. */
-const fields = (arn) => {
-  const f = arn === '*' ? [] : arn.split(':')
-  return [0, 1, 2, 3, 4, 5].map((i) => i === 5 && f.length > 5 ? f.slice(5).join(':') : f[i] ?? '*')
-}
-const arnOverlap = (a, b) => { const y = fields(b); return fields(a).every((x, i) => overlap(x, y[i])) }
-/** 정책에 적혀 있어도 그 작업이 쓸 수 없는 리소스면 권한이 아니다 */
-const usable = (d, r) => /^\*+$/.test(r) || !d || d.arns.some((a) => arnOverlap(r, a))
-// 어떤 정책에도 적혀 있지 않을 이름. 이 이름까지 허용하면 그 종류를 전부 허용한 것이다.
-const ANY_NAME = '\u0001'.repeat(64)
-/**
- * pattern이 그 계정에 있는 이 종류의 리소스를 전부 가리키는가.
- * 리전 하나의 전부도 전부로 본다. 제외 목록과 Deny를 볼 때(strict)는 모든 리전이어야 한다.
- */
-function coversAll(pattern, template, principal, strict) {
-  if (/^\*+$/.test(pattern)) return true
-  if (template === '*') return false
-  const [, partition, , , account] = principal.split(':')
-  const known = { Partition: partition, Account: account, ...(!strict && { Region: fields(pattern)[3].replaceAll('*', ANY_NAME) }) }
-  return arnOverlap(pattern, template.replace(/\$\{([^}]*)\}/g, (_, k) => known[k] ?? ANY_NAME))
-}
-const allActions = new Map()
-for (const s of await iamServiceKeys()) for (const n of await iamActionsForService(s)) {
-  const key = `${s}|${(await details(`${s}:${n}`))?.level}`
-  allActions.set(key, (allActions.get(key) ?? 0) + 1)
-}
-const total = [...allActions.values()].reduce((a, b) => a + b)
-
-// 역할을 넘겨받아 실행해 주는 서비스와, 그때 필요한 작업
-// ponytail: 대표적인 7개만. 전체 목록은 pathfinding.cloud, 놓친 경로가 나오면 추가
-const RUNS = {
-  'cloudformation.amazonaws.com': ['cloudformation:CreateStack'],
-  'lambda.amazonaws.com': ['lambda:CreateFunction', 'lambda:InvokeFunction'],
-  'ec2.amazonaws.com': ['ec2:RunInstances'],
-  'ecs-tasks.amazonaws.com': ['ecs:RegisterTaskDefinition', 'ecs:RunTask'],
-  'codebuild.amazonaws.com': ['codebuild:CreateProject', 'codebuild:StartBuild'],
-  'glue.amazonaws.com': ['glue:CreateJob', 'glue:StartJobRun'],
-  'states.amazonaws.com': ['states:CreateStateMachine', 'states:StartExecution'],
-}
-/** iam:PassedToService 조건이 이 서비스를 허용하는가: 'yes' | 'cond'(다른 조건이 더 있음) | null */
-function passedTo(condition, service) {
-  let rest = false
-  for (const [op, keys] of Object.entries(condition ?? {})) for (const [key, want] of Object.entries(keys)) {
-    if (key.toLowerCase() === 'iam:passedtoservice' && /^(ForAnyValue:)?String(Equals|Like)(IfExists|IgnoreCase)?$/i.test(op)) {
-      if (!list(want).some((w) => overlap(w, service))) return null
-    } else rest = true
-  }
-  return rest ? 'cond' : 'yes'
-}
-
-/** 조건부 Deny나 값을 모르는 정책 변수 때문에 되는지 확신할 수 없는 권한에 붙이는 조건 */
-const UNSURE = { Unknown: { 'policy-variable-or-deny': [] } }
-async function permissions(arn) {
-  const policy = await principalCan(client, { principal: arn })
-  const groups = new Map()
-  const scoped = new Map() // 작업 → 그 작업이 든 묶음
-  const anywhere = new Set() // 대상 제한 없이, 조건도 없이 허용된 작업
-  const maybe = new Map() // 대상 제한은 없지만 조건이 붙은 작업 → 조건
-  const denies = list(policy.Statement).filter((s) => s.Effect === 'Deny')
-  // 대부분의 Role에는 Deny가 없거나 몇 개뿐이다. 작업마다 모두 훑지 않게 작업별로 모아 둔다.
-  const deniesOf = Object.groupBy(denies.flatMap((s) => list(s.Action).map((a) => [a, s])), ([a]) => a)
-  const whole = (d, st, strict) => (d?.templates.length ? d.templates : ['*']).filter((t) => st.NotResource
-    ? !list(st.NotResource).some((r) => coversAll(r, t, arn, !strict)) : list(st.Resource).some((r) => coversAll(r, t, arn, strict)))
-  for (const st of list(policy.Statement)) {
-    if (st.Effect !== 'Allow') continue
-    const condition = conditionOf(st)
-    const conditional = !!condition
-    for (const action of list(st.Action)) {
-      const d = await details(action)
-      const on = st.NotResource ?? list(st.Resource).filter((r) => usable(d, r))
-      const all = whole(d, st)
-      if (!list(on).length || (st.NotResource && !all.length)) continue
-      const denied = list(deniesOf[action]).filter(([, s]) => !conditionOf(s)).flatMap(([, s]) => whole(d, s, true))
-      if (all.some((t) => !denied.includes(t))) conditional ? maybe.set(action, condition) : anywhere.add(action)
-      const service = action.split(':')[0]
-      const level = d?.level ?? 'Unknown'
-      const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
-      if (!groups.has(same)) groups.set(same, { service, level, resources: list(on), except: !!st.NotResource, conditional, condition, actions: [] })
-      groups.get(same).actions.push(action.split(':')[1])
-      scoped.set(action, [...list(scoped.get(action)), groups.get(same)])
-    }
-  }
-  const name = arn.split('/').at(-1)
-  // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
-  const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
-  /** 이 대상에 닿는가: true | 'cond'(모르는 변수가 있음) | false */
-  const reaches = (r, target) => {
-    const bound = bind(r)
-    return arnOverlap(bound, target) || (arnOverlap(bound.replace(/\$\{[^}]*\}/g, '*'), target) && 'cond')
-  }
-  const applies = (resources, except, target) => {
-    const hits = resources.map((r) => reaches(r, target))
-    const hit = hits.includes(true) ? true : hits.includes('cond') ? 'cond' : false
-    return except ? (hit === 'cond' ? 'cond' : !hit) : hit
-  }
-  const scopes = (action) => list(scoped.get(action))
-  /** 이 작업을 (그 대상에) 할 수 있으면 붙은 조건 목록, 없으면 null */
-  const allows = (action, target) => {
-    const mine = scopes(action)
-    if (!target) return mine.length ? mine.map((c) => c.condition) : null
-    const hit = mine.map((c) => ({ c, on: applies(c.resources, c.except, target) })).filter((x) => x.on)
-    if (!hit.length) return null
-    const against = list(deniesOf[action]).map(([, s]) => ({ s, on: applies(list(s.NotResource ?? s.Resource), !!s.NotResource, target) })).filter((x) => x.on)
-    if (against.some((x) => x.on === true && !conditionOf(x.s))) return null
-    return hit.map(({ c, on }) => c.condition ?? (on === 'cond' || against.length ? UNSURE : undefined))
-  }
-  const pass = Object.entries(RUNS).flatMap(([service, needs]) => needs.every((a) => allows(a)) ? [service] : [])
-  const passTo = (role) => pass.filter((service) => role.trusts.some((t) => t.kind === 'Service' && t.who === service))
-    .map((service) => ({ service, conditions: allows('iam:PassRole', role.arn)?.map((c) => passedTo(c, service)) }))
-    .filter((x) => x.conditions?.some(Boolean))
-    .map((x) => ({ service: x.service, conditional: !x.conditions.includes('yes') }))
-  const can = [...groups.values()].map(({ condition, ...c }) => ({ ...c }))
-  for (const c of can) if (c.actions.length === allActions.get(`${c.service}|${c.level}`)) c.actions = ['*']
-  const broad = anywhere.size > total * 0.9
-  const admin = broad && anywhere.has('iam:AttachRolePolicy')
-  // 조건이 맞을 때만 관리자이거나, 조건이 맞을 때만 IAM을 마음대로 바꿀 수 있다
-  const some = new Set([...anywhere, ...maybe.keys()])
-  const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
-  const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
-    ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
-  return { can, passTo, allows, scopes, anywhere, broad, admin, ifCondition, denies }
-}
-
-// 대상 제한이 없으면 관리자가 될 수 있는 IAM 작업. pathfinding.cloud의 IAM 경로와 비교해 채웠다.
-const ESCALATE = ['iam:AttachRolePolicy', 'iam:AttachUserPolicy', 'iam:AttachGroupPolicy', 'iam:PutRolePolicy', 'iam:PutUserPolicy', 'iam:PutGroupPolicy',
-  'iam:CreatePolicyVersion', 'iam:SetDefaultPolicyVersion', 'iam:UpdateAssumeRolePolicy', 'iam:AddUserToGroup',
-  'iam:CreateAccessKey', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile']
 const SECRETS = ['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath']
 const powersOf = (p) => p.admin ? ['admin'] : [
   p.broad && 'broad',
@@ -406,7 +234,7 @@ const raw = new Map() // 사용자·Role ARN → { x: 원본, groups: 속한 그
 const versions = new Map() // 고객 관리형 정책 ARN → 버전 수
 for (const g of read.filter(Boolean)) for (const p of g.Policies) versions.set(p.Arn, p.PolicyVersionList.length)
 for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g.RoleDetailList]) {
-  const p = await permissions(x.Arn)
+  const p = await permissions(client, x.Arn)
   const node = {
     arn: x.Arn, type: x.RoleName ? 'role' : 'user', name: x.RoleName ?? x.UserName, account: x.Arn.split(':')[4],
     serviceLinked: x.Path.startsWith('/aws-service-role/'), created: x.CreateDate, lastUsed: x.RoleLastUsed?.LastUsedDate,

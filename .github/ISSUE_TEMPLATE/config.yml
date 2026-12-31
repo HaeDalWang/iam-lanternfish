@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Risky, but the tool did not flag it (private) / 위험한데 안 걸림 (비공개)
+    url: https://github.com/HaeDalWang/iam-lanternfish/security/advisories/new
+    about: A missed risk counts as a security problem. Report it privately with the policy reduced to a small made-up example. / 놓친 위험은 보안 문제로 봅니다. 정책을 작은 가상 예시로 줄여 비공개로 신고해 주세요.
