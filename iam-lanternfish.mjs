@@ -99,6 +99,14 @@ async function managedPolicy(profile, p) {
   return doc
 }
 
+/** AWS Config가 이 리소스 유형을 기록하는가. 기록 방식은 모든 유형, 고른 유형만, 일부 제외 셋이다. */
+function records(group, type) {
+  const strategy = group?.recordingStrategy?.useOnly
+  if (strategy === 'EXCLUSION_BY_RESOURCE_TYPES') return !list(group.exclusionByResourceTypes?.resourceTypes).includes(type)
+  if (strategy === 'INCLUSION_BY_RESOURCE_TYPES' || !group?.allSupported) return list(group?.resourceTypes).includes(type)
+  return true
+}
+
 /** 한 리전의 EKS Pod Identity 연결 전부. 목록 API는 Role을 주지 않아서 하나씩 물어야 한다. */
 async function podIdentities(profile, region) {
   const eks = (...args) => aws(profile, region, 'eks', ...args)
@@ -166,6 +174,11 @@ async function readAccount(profile) {
       .then((r) => r.ConfigurationRecordersStatus.some((s) => s.recording), (e) => { miss(say('miss.lambda-ecs', { region }), why(e)) })
     if (recording === undefined) return
     if (!recording) return miss(say('miss.lambda-ecs', { region }), say('miss.config-off'))
+    // 기록하지 않는 유형은 0개로 나온다. 정말 없는 것과 구별되게 알린다. 전에 기록해 둔 것이 있을 수 있어 묻기는 한다.
+    await aws(profile, region, 'configservice', 'describe-configuration-recorders').then((r) => {
+      for (const [name, type] of [['Lambda', 'AWS::Lambda::Function'], ['ECS', 'AWS::ECS::TaskDefinition']])
+        if (!r.ConfigurationRecorders.some((x) => records(x.recordingGroup, type))) miss(`${name} ${region}`, say('miss.config-type', { type }))
+    }, (e) => miss(say('miss.lambda-ecs', { region }), say('miss.config-scope', { reason: why(e) })))
     const query = (expression) => aws(profile, region, 'configservice', 'select-resource-config', '--expression', expression)
       .then((r) => r.Results.map(JSON.parse))
     await query("SELECT resourceName, configuration.role WHERE resourceType = 'AWS::Lambda::Function'")
