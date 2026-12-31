@@ -87,6 +87,19 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 - 정책 내용, 컴퓨트, 다른 계정을 읽지 못해 답할 수 없으면 `불가`가 아니라 `모름`입니다.
 - `불가`는 표에 있는 작업이 없다는 뜻입니다. 다른 방법까지 없다는 뜻은 아닙니다.
 
+### 액세스 키
+
+| 대상 | 읽는 API | 위험도 |
+| --- | --- | --- |
+| 만든 지 90일이 넘은 활성 키 | `iam:ListAccessKeys`, `iam:GetAccessKeyLastUsed` | `확인 권장` |
+| 루트 사용자의 액세스 키나 서명 인증서 | `iam:GetAccountSummary` | `즉시 확인` |
+
+- 90일은 AWS Security Hub의 [IAM.3](https://docs.aws.amazon.com/securityhub/latest/userguide/iam-controls.html) 기준입니다.
+- 비활성 키는 위험으로 세지 않고 목록에만 보여 줍니다. 루트는 비활성 키만 있어도 걸립니다. AWS가 있고 없음만 알려 주기 때문입니다.
+- `사용 기록 없음`은 2015년 4월 22일 뒤로 쓴 적이 없다는 뜻입니다.
+- 자격 증명 보고서를 쓰지 않은 이유: 최대 4시간 전 내용이고, 키를 끄는 명령에 필요한 키 ID가 없습니다.
+- 권한이 없으면 그 부분만 `조회 실패`로 나옵니다.
+
 ### OIDC 신뢰 정책
 
 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다. AWS는 신뢰 정책을 새로 만들거나 고칠 때만 이 조건을 확인하므로 옛 Role에는 빠져 있을 수 있습니다. 조건이 있어도 값이 조직을 정하지 않으면 걸립니다.
@@ -106,12 +119,13 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 위험이 있는 사용자·Role마다 bash와 zsh에 붙여 넣을 명령을 만듭니다. 도구는 실행하지 않습니다. `findings.json`의 `commands`에도 ARN별로 같은 명령이 있고 `reversible`이 되돌릴 수 있는지를 알려 줍니다.
 
 - **멈추기**: AWS 관리형 정책 `AWSDenyAll`을 붙여 모든 작업을 막습니다. 되돌리는 명령이 바로 아래에 있습니다.
+- **액세스 키 끄기**: 활성 키마다 `Inactive`로 바꾸는 명령과 다시 켜는 명령이 있습니다. 키 ID 전체가 들어가므로 접어 둡니다.
 - **지우기**: 현재 설정을 파일로 저장 → 정책 떼기 → 인스턴스 프로파일과 그룹에서 빼기 → 삭제 순서입니다. 저장한 파일에 그 Role이 들어 있는지 확인한 뒤에만 넘어갑니다. 마지막 삭제가 실패하면 `AWSDenyAll`을 붙여 멈춘 상태로 둡니다.
 - 모든 명령은 프로필의 계정 번호를 먼저 확인하고, 앞이 실패하면 뒤를 실행하지 않습니다.
-- 컴퓨트에 붙어 있거나 최근 7일에 쓰였으면 "지금 쓰는 중"이라고 적습니다. 그런 흔적은 없지만 읽지 못한 컴퓨트나 CloudTrail 기록이 있으면 다 확인하지 못했다고 적습니다. 사용자는 마지막 사용을 읽지 않으므로 늘 그렇게 적습니다. 점검을 돌린 프로필의 Role이면 스스로 되돌릴 수 없다고 적습니다.
-- Service-Linked Role과 IAM Identity Center가 만든 Role(`/aws-reserved/`)에는 만들지 않습니다.
+- 컴퓨트에 붙어 있거나 최근 7일에 쓰였으면 "지금 쓰는 중"이라고 적습니다. 그런 흔적은 없지만 읽지 못한 컴퓨트나 CloudTrail 기록이 있으면 다 확인하지 못했다고 적습니다. 사용자는 콘솔 로그인 기록을 읽지 않으므로 최근 7일에 쓴 키가 없으면 늘 그렇게 적습니다. 점검을 돌린 프로필의 Role이면 스스로 되돌릴 수 없다고 적습니다.
+- Service-Linked Role과 IAM Identity Center가 만든 Role(`/aws-reserved/`), 루트 사용자에는 만들지 않습니다.
 - 이름이 IAM 규칙(영문, 숫자, `_+=,.@-`)과 다르면 만들지 않습니다.
-- 사용자를 지울 때 액세스 키, MFA 기기, SSH 키, 인증서가 남아 있으면 마지막 명령이 실패합니다. 이것들은 읽지 않으므로 명령에 넣지 않습니다.
+- 사용자를 지울 때 액세스 키도 함께 지웁니다. MFA 기기, SSH 키, 인증서는 읽지 않으므로 남아 있으면 마지막 명령이 실패합니다.
 
 ![web-server Role의 조치 명령](img/commands.png)
 
@@ -139,6 +153,9 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
         "iam:ListAccountAliases",
         "iam:ListPolicies",
         "iam:GetPolicyVersion",
+        "iam:ListAccessKeys",
+        "iam:GetAccessKeyLastUsed",
+        "iam:GetAccountSummary",
         "ec2:DescribeInstances",
         "cloudtrail:LookupEvents",
         "config:DescribeConfigurationRecorderStatus",

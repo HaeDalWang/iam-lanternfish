@@ -54,7 +54,7 @@ function random(n) {
 const pick = (from) => from[random(from.length)]
 
 const unread = new Set(map.findings.filter((f) => f.rule === 'policy-unread').map((f) => f.principal))
-const people = map.principals.filter((p) => p.account === account && !p.serviceLinked && !unread.has(p.arn))
+const people = map.principals.filter((p) => p.account === account && p.type !== 'root' && !p.serviceLinked && !unread.has(p.arn))
 if (!people.length) stop('This account has no user or Role to compare.')
 // 저장된 데이터가 빠져 있으면 모두 '못 함'으로 계산되어 AWS와 같아 보인다
 const stored = new Set((await client.allAccounts()).includes(account) ? await client.getAllPrincipalsInAccount(account) : [])

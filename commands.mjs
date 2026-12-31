@@ -12,9 +12,10 @@ const chain = (account, profile, lines) => [
 
 /**
  * 사용자·Role 하나의 명령: { list: [{ kind, reversible, command, undo }] } 또는 만들지 않는 이유 { why }.
+ * keys: 이 사용자의 액세스 키 [{ id, active }]. 못 읽었으면 undefined.
  * x: get-account-authorization-details의 항목. 멈추는 명령이 먼저, 지우는 명령이 나중이다.
  */
-export function commandsFor(x, { account, profile }) {
+export function commandsFor(x, { account, profile, keys }) {
   const kind = x.RoleName ? 'role' : 'user'
   const name = x.RoleName ?? x.UserName
   if (x.Path.startsWith('/aws-service-role/')) return { why: 'service-linked' }
@@ -23,7 +24,7 @@ export function commandsFor(x, { account, profile }) {
   const inline = (x.RolePolicyList ?? x.UserPolicyList ?? []).map((p) => p.PolicyName)
   const profiles = (x.InstanceProfileList ?? []).map((p) => p.Arn.split('/').at(-1))
   const groups = x.GroupList ?? []
-  if (![name, ...inline, ...profiles, ...groups].every(isName) || !attached.every(isPolicyArn) || !/^\d{12}$/.test(account) || /[\x00-\x1f\x7f]/.test(profile)) return { why: 'unsafe-name' }
+  if (![name, ...inline, ...profiles, ...groups].every(isName) || !attached.every(isPolicyArn) || !(keys ?? []).every((k) => /^\w{16,128}$/.test(k.id)) || !/^\d{12}$/.test(account) || /[\x00-\x1f\x7f]/.test(profile)) return { why: 'unsafe-name' }
 
   const iam = (command, rest = '') => `aws iam ${command} --${kind}-name ${quote(name)}${rest} --profile ${quote(profile)}`
   const denyAll = `arn:${x.Arn.split(':')[1]}:iam::aws:policy/AWSDenyAll`
@@ -31,6 +32,8 @@ export function commandsFor(x, { account, profile }) {
   const undo = block(iam(`detach-${kind}-policy`, ` --policy-arn '${denyAll}'`))
   const stop = attached.includes(denyAll) ? { kind: 'stopped', reversible: true, undo }
     : { kind: 'stop', reversible: true, command: block(iam(`attach-${kind}-policy`, ` --policy-arn '${denyAll}'`)), undo }
+  const setKey = (id, status) => block(iam('update-access-key', ` --access-key-id '${id}' --status ${status}`))
+  const keyOff = (keys ?? []).filter((k) => k.active).map((k) => ({ kind: 'key-off', reversible: true, key: k.id, command: setKey(k.id, 'Inactive'), undo: setKey(k.id, 'Active') }))
   const ignoreMissing = (command) => `{ ${command} 2>/dev/null || true; }`
   const list = kind === 'role' ? 'RoleDetailList' : 'UserDetailList', key = kind === 'role' ? 'RoleName' : 'UserName'
   const remove = {
@@ -45,11 +48,12 @@ export function commandsFor(x, { account, profile }) {
       ...inline.map((n) => iam(`delete-${kind}-policy`, ` --policy-name ${quote(n)}`)),
       ...profiles.map((n) => iam('remove-role-from-instance-profile', ` --instance-profile-name ${quote(n)}`)),
       ...groups.map((g) => iam('remove-user-from-group', ` --group-name ${quote(g)}`)),
+      ...(keys ?? []).map((k) => iam('delete-access-key', ` --access-key-id '${k.id}'`)),
       ...(kind === 'user' ? [ignoreMissing(iam('delete-login-profile'))] : []),
       // 정책이 붙어 있으면 지우지 못하므로 멈추려고 붙인 AWSDenyAll은 마지막에 뗀다. 지우기에 실패하면 다시 붙여 멈춘 채로 둔다.
       ignoreMissing(iam(`detach-${kind}-policy`, ` --policy-arn '${denyAll}'`)),
       `{ ${iam(`delete-${kind}`)} || { ${iam(`attach-${kind}-policy`, ` --policy-arn '${denyAll}'`)}; false; }; }`,
     ),
   }
-  return { list: [stop, remove] }
+  return { list: [stop, ...keyOff, remove] }
 }

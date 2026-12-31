@@ -62,7 +62,7 @@ const button=(cls,id,...kids)=>{const b=el('button',cls,null,...kids);b.dataset.
 const byArn=Object.fromEntries(D.principals.map(p=>[p.arn,p]))
 const acct=(id)=>D.accounts.find(a=>a.id===id)?.alias??id
 const many=D.accounts.length>1
-const kind=(p)=>p.type==='role'?'Role':t('user')
+const kind=(p)=>p.type==='role'?'Role':t(p.type==='root'?'root-user':'user')
 // 계정 번호·리전·UUID 꼬리와 CDK 기본 식별자는 줄인다. 줄여서 겹치면 원래 이름을 쓴다. 전체 이름은 오른쪽 칸에 나온다.
 const cut=(n)=>n.replace(/-\d{12}(-[a-z]{2}-[a-z]+-\d)?$|-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/,'').replace(/^cdk-hnb659fds-/,'cdk-')
 const seen={};for(const p of D.principals)seen[p.account+cut(p.name)]=(seen[p.account+cut(p.name)]??0)+1
@@ -82,12 +82,12 @@ const tags=(arn)=>[...new Set((of[arn]??[]).map(tag))].join(' · ')
 const fresh=new Set(D.changes?.added)
 const servers=(arn)=>D.compute.filter(c=>c.role===arn)
 const callers=(arn)=>[...new Set(D.hops.filter(h=>h.how==='assume'&&h.to===arn).map(h=>h.from))]
-const lastUsed=(p)=>p.type==='user'?'':p.lastUsed?.slice(0,10)??t('never-used')
+const lastUsed=(p)=>p.type!=='role'?'':p.lastUsed?.slice(0,10)??t('never-used')
 const lastUsedText=(p)=>p.type==='role'&&p.lastUsed?t('last-used',{date:lastUsed(p)}):lastUsed(p)
 const ownName=(c)=>c.name==='*'?L(D.text['compute.all-pods']):c.name
 const computeName=(c)=>ownName(c)+(c.note?` (${L(D.text['compute.'+c.note])})`:'')
 const computeShort=(c)=>computeName(c).replace(/ \(i-\w+\)$/,'')
-const RED=['policy-unread','power-admin','power-escalate','power-raise','power-broad','path-admin']
+const RED=['key-root','policy-unread','power-admin','power-escalate','power-raise','power-broad','path-admin']
 const HOT=[...RED,'power-admin-cond','trust-anyone','trust-external','trust-github','trust-oidc','trust-eks']
 const ADMIN=['power-admin','power-raise','power-escalate','power-admin-cond']
 const via=(h)=>h.how==='assume'?'assume':h.how==='iam'?h.action:h.how==='compute'?t('take',{action:h.action,compute:entries.get(h.compute).label()}):t('pass-to',{service:svc(h.service)})
@@ -264,7 +264,7 @@ function tableView(main){
     for(const x of rows){
       if(!on&&x.arn!==S.pick)continue
       const b=button('nm',x.arn,name(x.arn));b.title=x.name;if(x.arn===S.pick)b.setAttribute('aria-pressed','true')
-      const path=has(x.arn,'path-admin'),tr=el('tr',`r${x.arn===S.pick?' on':''}`,null,[many&&el('td','dim',acct(x.account)),el('td','',null,b,el('span','dim',` ${kind(x)}`)),el('td','',null,chips(x.arn,['policy-unread',...ADMIN,'power-broad','power-passrole','power-secrets','power-data'])),el('td','',null,path&&el('span','c s0',L(path.evidence))),el('td','',null,[['trust-anyone','who.anyone'],['trust-external','no-cond'],['trust-github','who.github'],['trust-oidc','who.oidc'],['trust-eks','who.eks'],['trust-external-cond','who.cond']].filter(([r])=>has(x.arn,r)).map(([r,k])=>el('span',`c s${SEV[has(x.arn,r).severity]}`,t(k)))),el('td','',callers(x.arn).length||''),el('td','',servers(x.arn).map(computeShort).join(', ')),el('td','dim',lastUsed(x))])
+      const path=has(x.arn,'path-admin'),tr=el('tr',`r${x.arn===S.pick?' on':''}`,null,[many&&el('td','dim',acct(x.account)),el('td','',null,b,el('span','dim',` ${kind(x)}`)),el('td','',null,chips(x.arn,['key-root','policy-unread',...ADMIN,'power-broad','power-passrole','power-secrets','power-data','key-old'])),el('td','',null,path&&el('span','c s0',L(path.evidence))),el('td','',null,[['trust-anyone','who.anyone'],['trust-external','no-cond'],['trust-github','who.github'],['trust-oidc','who.oidc'],['trust-eks','who.eks'],['trust-external-cond','who.cond']].filter(([r])=>has(x.arn,r)).map(([r,k])=>el('span',`c s${SEV[has(x.arn,r).severity]}`,t(k)))),el('td','',callers(x.arn).length||''),el('td','',servers(x.arn).map(computeShort).join(', ')),el('td','dim',lastUsed(x))])
       tr.onclick=(e)=>{if(!e.target.closest('button'))choose(x.arn)};body.append(tr)
     }
   })
@@ -296,12 +296,19 @@ function code(title,text){
   b.onclick=async()=>{try{await navigator.clipboard.writeText(text);b.textContent=t('copied')}catch{getSelection().selectAllChildren(pre);b.textContent=t('copy-selected')}}
   return el('div','cmd',null,el('div','cmdh',null,el('b','',title),b),pre)
 }
+const tail=(id)=>'…'+id.slice(-4)
+function keyRows(side,p){
+  if(p.type!=='user')return
+  const days=(k)=>Math.floor((new Date(D.generatedAt)-new Date(k.created))/864e5)
+  section(side,t('keys'),p.keys?p.keys.length?p.keys.map(k=>el('div','row',tail(k.id),el('div','dim',[t(k.active?'keys.active':'keys.inactive'),t('keys.age',{n:days(k)}),k.active&&(k.lastUsed?t('last-used',{date:k.lastUsed.slice(0,10)}):t(k.lastUsed===null?'never-used':'keys.use-unread'))].filter(Boolean).join(', ')))):[el('p','dim',t('keys.none'))]:[el('p','warn',t('keys.unread'))])
+}
 function commandRows(side,p){
   const c=D.commands?.[p.arn];if(!c)return
   if(c.why)return section(side,t('commands'),[el('p','dim',t('commands.'+c.why))])
-  const [stop,remove]=c.list
+  const stop=c.list[0],remove=c.list.at(-1),keys=c.list.filter(x=>x.kind==='key-off')
   section(side,t('commands'),[el('p','dim',t('commands.note')),c.inUse&&el('p','warn',t('commands.in-use',{names:L(c.inUse)})),c.isUseUnknown&&el('p','warn',t('commands.use-unknown')),c.isSelf&&el('p','warn',t('commands.self')),
     stop.command?code(t('commands.stop'),stop.command):el('p','',t('commands.stopped')),code(t('commands.undo'),stop.undo),
+    ...keys.map(k=>el('details','',null,el('summary','',t('commands.key-off',{key:tail(k.key)})),code(t('commands.key-off-run'),k.command),code(t('commands.undo'),k.undo))),
     el('details','',null,el('summary','',t('commands.delete')),el('p','dim',t('commands.delete-note')),p.type==='user'&&el('p','dim',t('commands.user-note')),code(t('commands.delete-run'),remove.command))].filter(Boolean))
 }
 function perms(side,p){
@@ -321,7 +328,7 @@ function detail(side,p){
   side.append(el('span',`c s${i}`,p.serviceLinked?t('skipped'):rankName(i)),el('h2','',p.name),el('p','dim',[kind(p),acct(p.account),lastUsedText(p)].filter(Boolean).join(', ')))
   steps(side,p);blastRows(side,p)
   section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`))))
-  commandRows(side,p)
+  keyRows(side,p);commandRows(side,p)
   section(side,t('used-by'),servers(p.arn).map(c=>link(c.id,computeName(c),`${c.type}, ${c.region}`)))
   if(p.type==='role'){
     side.append(el('h3','',t('recent')),el('p','',r?t('recent-n',r):t('recent-none')))

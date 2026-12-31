@@ -27,6 +27,9 @@ const answer = {
     else if (forced) real.EvaluationResults[0].EvalDecision = forced
     return real
   },
+  'list-access-keys': () => (account.keys?.[opt('--user-name')] ?? []).map(({ id, status, created }) => ({ id, status, created })),
+  'get-access-key-last-used': () => Object.values(account.keys).flat().find((k) => k.id === opt('--access-key-id')).used,
+  'get-account-summary': () => account.rootKey ? 1 : 0,
   'describe-instances': () => account.ec2[region] ?? [],
   'lookup-events': () => (account.trail[region] ?? []).filter((e) => e.eventName === opt('--lookup-attributes').split('AttributeValue=')[1]).map((e) => JSON.stringify(e)),
   'list-clusters': () => ({ clusters: Object.keys(account.eks?.[region] ?? {}) }),

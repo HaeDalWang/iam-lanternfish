@@ -66,6 +66,8 @@ if (!profiles.length || !regions.length) stop(seeHelp(say('cli.empty-list')))
 const notRead = []
 const compute = []
 const accounts = []
+const keysOf = new Map() // 계정/사용자 이름 → 액세스 키. 못 읽었으면 없다.
+const rootKeys = [] // 액세스 키가 있는 루트 사용자의 ARN
 const callers = new Map() // 계정 → 이 도구가 쓴 프로필과 그 프로필의 사용자·Role 이름
 const assumed = {} // 역할 ARN → 최근 7일 { service, other, who }
 const CAP = 2000
@@ -103,6 +105,39 @@ function records(group, type) {
   return true
 }
 
+/** 여덟 개씩 동시에 한다 */
+const each = (items, work) => {
+  const queue = [...items]
+  return Promise.all(Array.from({ length: 8 }, async () => { while (queue.length) await work(queue.pop()) }))
+}
+
+/**
+ * 사용자마다 액세스 키를 읽는다: 사용자 이름 → [{ id, active, created, lastUsed }]. 못 읽은 사용자는 빠진다.
+ * 비활성 키의 마지막 사용은 묻지 않는다. lastUsed가 null이면 쓴 기록이 없는 것이고, undefined면 모르는 것이다.
+ */
+async function accessKeys(profile, users, miss) {
+  const iam = (...args) => aws(profile, regions[0], 'iam', ...args)
+  const keys = new Map(), failed = {}
+  // 권한이 없으면 나머지도 안 되므로 더 묻지 않는다. 읽는 사이에 지워진 것은 실패가 아니다.
+  const ask = async (what, call) => {
+    if (failed[what]?.denied) return
+    try { return await call() } catch (e) { if (!/NoSuchEntity/.test(e.stderr)) failed[what] = { denied: /AccessDenied/.test(e.stderr), reason: why(e) } }
+  }
+  await each(users, async (user) => {
+    const all = await ask('keys', () => iam('list-access-keys', '--user-name', user, '--query', 'AccessKeyMetadata[].{id:AccessKeyId,status:Status,created:CreateDate}'))
+    if (!all) return
+    const made = []
+    for (const k of all) {
+      const isActive = k.status === 'Active'
+      const used = isActive ? await ask('key-use', () => iam('get-access-key-last-used', '--access-key-id', k.id, '--query', 'AccessKeyLastUsed')) : undefined
+      made.push({ id: k.id, active: isActive, created: k.created, lastUsed: used && (used.LastUsedDate ?? null) })
+    }
+    keys.set(user, made)
+  })
+  for (const [what, { reason }] of Object.entries(failed)) miss(say(`miss.${what}`), reason, what)
+  return keys
+}
+
 /** 한 리전의 EKS Pod Identity 연결 전부. 목록 API는 Role을 주지 않아서 하나씩 물어야 한다. */
 async function podIdentities(profile, region) {
   const eks = (...args) => aws(profile, region, 'eks', ...args)
@@ -110,10 +145,8 @@ async function podIdentities(profile, region) {
   const queue = (await Promise.all(clusters.map((cluster) =>
     eks('list-pod-identity-associations', '--cluster-name', cluster, '--query', 'associations[].associationId').then((ids) => list(ids).map((id) => ({ cluster, id })))))).flat()
   const found = []
-  await Promise.all(Array.from({ length: 8 }, async () => {
-    for (let q; (q = queue.pop());) found.push({ cluster: q.cluster, ...await eks('describe-pod-identity-association', '--cluster-name', q.cluster, '--association-id', q.id,
-      '--query', 'association.{ns:namespace,sa:serviceAccount,role:roleArn,target:targetRoleArn}') })
-  }))
+  await each(queue, async (q) => found.push({ cluster: q.cluster, ...await eks('describe-pod-identity-association', '--cluster-name', q.cluster, '--association-id', q.id,
+    '--query', 'association.{ns:namespace,sa:serviceAccount,role:roleArn,target:targetRoleArn}') }))
   return found
 }
 
@@ -131,14 +164,16 @@ async function readAccount(profile) {
   callers.set(id, { profile, name: me.split('/').at(isRole ? 1 : -1), isRole })
   const used = new Set([...g.UserDetailList, ...g.GroupDetailList, ...g.RoleDetailList].flatMap((x) =>
     [...x.AttachedManagedPolicies.map((p) => p.PolicyArn), x.PermissionsBoundary?.PermissionsBoundaryArn]))
-  const queue = managed.filter((p) => used.has(p.Arn))
-  await Promise.all(Array.from({ length: 8 }, async () => {
-    for (let p; (p = queue.pop());) {
-      const Document = await managedPolicy(profile, p).catch(() => null) // 못 받으면 아래에서 '권한 계산 불가'가 된다
-      if (Document) g.Policies.push({ ...p, PolicyVersionList: [{ VersionId: p.DefaultVersionId, IsDefaultVersion: true, Document }] })
-    }
-  }))
+  await each(managed.filter((p) => used.has(p.Arn)), async (p) => {
+    const Document = await managedPolicy(profile, p).catch(() => null) // 못 받으면 아래에서 '권한 계산 불가'가 된다
+    if (Document) g.Policies.push({ ...p, PolicyVersionList: [{ VersionId: p.DefaultVersionId, IsDefaultVersion: true, Document }] })
+  })
   const partition = g.RoleDetailList[0]?.Arn.split(':')[1] ?? 'aws'
+  const userKeys = accessKeys(profile, g.UserDetailList.map((x) => x.UserName), miss)
+  // 루트 사용자의 키는 있는지만 알 수 있다. 비활성 키나 서명 인증서만 있어도 1이다.
+  const root = aws(profile, regions[0], 'iam', 'get-account-summary', '--query', 'SummaryMap.AccountAccessKeysPresent')
+    .then((n) => { if (n) rootKeys.push(`arn:${partition}:iam::${id}:root`); else if (n !== 0) throw new Error('AccountAccessKeysPresent') })
+    .catch((e) => miss(say('miss.root-key'), why(e), 'root-key'))
   await Promise.all(regions.map(async (region) => {
     // note: 이름 뒤에 붙는 설명(실행 역할 등). 문구는 text.json의 compute.*
     const add = (type, name, role, note, arn) => compute.push({ id: [type, id, region, name, note].filter(Boolean).join(':'), type, name, note, account: id, region, role, arn: arn && `arn:${partition}:${arn}` })
@@ -198,6 +233,8 @@ async function readAccount(profile) {
     const lost = [...attached, x.PermissionsBoundary?.PermissionsBoundaryArn].filter((a) => a && !readable.has(a))
     if (lost.length) unread.set(x.Arn, lost.map((a) => a.split('/').at(-1)).join(', '))
   }
+  const [found] = await Promise.all([userKeys, root])
+  for (const [name, all] of found) keysOf.set(`${id}/${name}`, all)
   await saveAccount(store, id, g)
   accounts.push({ id, alias })
   return g
@@ -231,14 +268,16 @@ const LEVEL = { secrets: ['medium', 'medium'], data: ['medium', 'high'], 'config
 
 // 화면에 나오는 순서. 이름과 설명은 text.json의 rule.*
 const ORDER = [
-  'policy-unread',
+  'key-root', 'policy-unread',
   'power-admin', 'power-admin-cond', 'power-broad', 'power-secrets', 'power-data', 'power-config-secrets',
   'path-admin', 'power-raise', 'power-escalate', 'power-passrole',
   'trust-anyone', 'trust-external', 'trust-github', 'trust-oidc', 'trust-eks', 'trust-external-cond',
-  'many-callers', 'unused',
+  'many-callers', 'key-old', 'unused',
 ]
 const RULES = Object.fromEntries(ORDER.map((r) => [r, { title: TEXT[`rule.${r}.title`], why: TEXT[`rule.${r}.why`], tag: TEXT[`rule.${r}.tag`] }]))
 const own = new Set(accounts.map((a) => a.id))
+const KEY_DAYS = 90 // AWS Security Hub의 IAM.3 기준
+const tail = (id) => `…${id.slice(-4)}`
 const accountOf = (p) => /^\d{12}$/.test(p) ? p : p.split(':')[4]
 const principals = []
 const perms = new Map()
@@ -252,6 +291,7 @@ for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g
     serviceLinked: x.Path.startsWith('/aws-service-role/'), created: x.CreateDate, lastUsed: x.RoleLastUsed?.LastUsedDate,
     policies: [...x.AttachedManagedPolicies.map((a) => ({ name: a.PolicyName })), ...(x.RolePolicyList ?? x.UserPolicyList ?? []).map((a) => ({ name: a.PolicyName, inline: true }))],
     groups: x.GroupList, boundary: x.PermissionsBoundary?.PermissionsBoundaryArn,
+    keys: x.RoleName ? undefined : keysOf.get(`${x.Arn.split(':')[4]}/${x.UserName}`),
     trusts: [], powers: powersOf(p), files: files(p), can: p.admin ? [] : p.can, denies: p.denies, recent: assumed[x.Arn],
   }
   for (const st of x.RoleName ? list(x.AssumeRolePolicyDocument.Statement) : []) {
@@ -492,6 +532,13 @@ for (const p of principals) {
   if (callers >= 5) add(strong ? 'medium' : 'low', 'many-callers', say('evidence.callers', { n: callers }), '')
   if (p.type === 'role' && Date.now() - new Date(p.created) > 90 * day && !(Date.now() - new Date(p.lastUsed ?? 0) < 90 * day))
     add('low', 'unused', p.lastUsed ? say('evidence.last-used', { date: p.lastUsed.slice(0, 10) }) : say('evidence.never-used'), '')
+  for (const k of p.keys ?? []) if (k.active && Date.now() - new Date(k.created) > KEY_DAYS * day)
+    add('medium', 'key-old', joined([say('evidence.key-age', { key: tail(k.id), n: Math.floor((Date.now() - new Date(k.created)) / day) }), k.lastUsed ? say('evidence.last-used', { date: k.lastUsed.slice(0, 10) }) : k.lastUsed === null ? say('evidence.never-used') : say('evidence.use-unread')], ' · '), tail(k.id))
+}
+// 루트 사용자는 정책이 없어 위에서 다루지 않는다. 키가 있을 때만 목록에 넣는다.
+for (const arn of rootKeys) {
+  principals.push({ arn, type: 'root', name: 'root', account: arn.split(':')[4], policies: [], trusts: [], powers: ['admin'], can: [], denies: [] })
+  findings.push({ id: `key-root|${arn}|`, severity: 'high', rule: 'key-root', principal: arn, text: RULES['key-root'].title })
 }
 
 // ---------- 3. 쓰기 ----------
@@ -507,20 +554,24 @@ const same = (f) => own.has(f.principal.split(':')[4]) && prev.accounts.some((a)
 const changes = prev && {
   since: prevDir,
   added: findings.filter((f) => same(f) && !prev.findings.some((o) => o.id === f.id)).map((f) => f.id),
-  resolved: prev.findings.filter((o) => same(o) && !findings.some((f) => f.id === o.id)),
+  // 이번에 키를 못 읽었으면 지난 키 위험이 없어졌다고 볼 수 없다
+  resolved: prev.findings.filter((o) => same(o) && !(o.rule === 'key-old' && lost[o.principal.split(':')[4]]?.has('keys')) && !(o.rule === 'key-root' && lost[o.principal.split(':')[4]]?.has('root-key')) && !findings.some((f) => f.id === o.id)),
 }
 // ---------- 조치 명령: 글자로만 만들고 실행하지 않는다 ----------
 const commands = {}
 for (const p of principals) {
+  if (p.type === 'root') { commands[p.arn] = { why: 'root' }; continue }
   const caller = callers.get(p.account)
-  const made = commandsFor(raw.get(p.arn).x, { account: p.account, profile: caller.profile })
+  const made = commandsFor(raw.get(p.arn).x, { account: p.account, profile: caller.profile, keys: p.keys })
   // 멈춘 뒤에는 위험으로 나오지 않으므로, 되돌리는 명령은 따로 남긴다
   if (made.list?.[0].kind !== 'stopped' && !findings.some((f) => f.principal === p.arn)) continue
   if (made.why) { commands[p.arn] = made; continue }
   const used = compute.filter((c) => c.role === p.arn).map(computeName)
   if (p.recent) used.push(say('command.recent', { n: p.recent.service + p.recent.other }))
+  const keyUsed = p.keys?.map((k) => k.lastUsed).filter((d) => Date.now() - new Date(d ?? 0) < 7 * day).sort().at(-1)
+  if (keyUsed) used.push(say('command.key-used', { date: keyUsed.slice(0, 10) }))
   else if (!used.length && Date.now() - new Date(p.lastUsed ?? 0) < 7 * day) used.push(say('command.last-used', { date: p.lastUsed.slice(0, 10) }))
-  // 쓰는 흔적이 없어도 읽지 못한 것이 있으면 안 쓴다고 볼 수 없다. 사용자는 마지막 사용을 읽지 않는다.
+  // 쓰는 흔적이 없어도 읽지 못한 것이 있으면 안 쓴다고 볼 수 없다. 사용자의 콘솔 로그인은 읽지 않는다.
   const isUseUnknown = !used.length && (p.type === 'user' || ['EC2', 'Lambda', 'ECS', 'EKS', 'events'].some((part) => lost[p.account]?.has(part)))
   // 지금 이 도구를 돌리는 사용자·Role을 멈추면 스스로 되돌리지 못한다
   const isSelf = caller.name === p.name && caller.isRole === (p.type === 'role')
