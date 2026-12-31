@@ -1,5 +1,6 @@
 // 가짜 aws CLI. 가상 회사 두 계정의 응답을 돌려준다. 네트워크를 쓰지 않는다.
 import { accounts, policyDocs } from './acme.mjs'
+import { simulate } from './simulate.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name) => args[args.indexOf(name) + 1]
@@ -18,6 +19,14 @@ const answer = {
   // DEMO_LOST=정책이름: 읽는 도중 그 정책이 사라진 상황을 만든다
   'list-policies': () => policyDocs.filter((p) => p.PolicyName !== process.env.DEMO_LOST).map(({ Arn, PolicyName, DefaultVersionId }) => ({ Arn, PolicyName, DefaultVersionId })),
   'get-policy-version': () => ({ PolicyVersion: { Document: policyDocs.find((p) => p.Arn === opt('--policy-arn')).Document } }),
+  // DEMO_SIMULATOR=결정: 시뮬레이터가 늘 그 답을 하는 상황을, scp는 SCP가 막는 상황을 만든다
+  'simulate-principal-policy': () => {
+    const real = simulate(account.iam, policyDocs, opt('--policy-source-arn'), opt('--action-names'), opt('--resource-arns'))
+    const forced = process.env.DEMO_SIMULATOR
+    if (forced === 'scp') real.EvaluationResults[0] = { EvalDecision: 'implicitDeny', OrganizationsDecisionDetail: { AllowedByOrganizations: false } }
+    else if (forced) real.EvaluationResults[0].EvalDecision = forced
+    return real
+  },
   'describe-instances': () => account.ec2[region] ?? [],
   'lookup-events': () => (account.trail[region] ?? []).filter((e) => e.eventName === opt('--lookup-attributes').split('AttributeValue=')[1]).map((e) => JSON.stringify(e)),
   'list-clusters': () => ({ clusters: Object.keys(account.eks?.[region] ?? {}) }),

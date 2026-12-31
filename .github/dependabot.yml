@@ -1,0 +1,15 @@
+# iam-data(AWS 작업 목록)가 낡으면 새 AWS 작업을 모르고 빠뜨린다.
+# npm은 package.json에 적힌 것만 올려 주므로 iam-data도 거기에 적어 둔다.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actsecurity:
+        patterns: ["@actsecurity/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

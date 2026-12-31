@@ -74,7 +74,8 @@ Each risk item gets a unique ID (criterion + user/role + evidence) to compare wi
 - **Conditional admin is shown too**: `Action: *` with an MFA or region condition is reported as "admin when conditions match". It is not hidden under "no findings".
 - **Empty conditions (`"Condition": {}`) are treated the same as no conditions**: This was fixed after an empty condition was once misclassified as "conditional". Unreadable policies and empty conditions both have automated tests.
 - **The tool stops without output if it cannot read back every stored account**: A missing account hides cross-account paths. This happened on Linux when the output path contained uppercase letters, and is fixed.
-- **Verified with AWS Policy Simulator**: In a comparison of 2,052 cases in a single real account, 0 cases were reported as not allowed when actually allowed. The 11 cases reported as allowed when actually not allowed were fixed by filtering out invalid resource-action combinations. In a later sample of 479 cases, 1 was reported as allowed when it was not. Conditional permissions are excluded from this comparison and shown as "only when conditions match". These numbers measure permission calculation, not risk ratings.
+- **Verified with AWS Policy Simulator**: In a comparison of 2,052 cases in a single real account, 0 cases were reported as not allowed when actually allowed. The 11 cases reported as allowed when actually not allowed were fixed by filtering out invalid resource-action combinations. In a later sample of 479 cases, 1 was reported as allowed when it was not. Conditional permissions are excluded from this comparison and shown as "only when conditions match". These numbers measure permission calculation, not risk ratings. They predate `npm run compare` (`tools/compare.mjs`), which lets anyone repeat this kind of comparison.
+- **Calculation starts only after every user is stored**: The storage library reported it was done while users were still being written. An admin who gets the permission through a group could then look harmless. This is fixed and has a test.
 
 ## Permissions
 
@@ -110,10 +111,13 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 
 | Path | Role |
 | --- | --- |
-| `iam-lanternfish.mjs` | Reading, calculation, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `iam-lanternfish.mjs` | Reading, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
+| `store.mjs` | Stores the IAM data for `iam-lens` to read |
 | `trust.mjs` | Judges OIDC trust policies |
 | `text.json`, `text.mjs` | Every message on the screen, in the terminal, and in the output files (Korean and English). A test fails if one side is missing. |
 | `view.html` | Screen template; data is inserted here to make `map.html` |
 | `demo/` | Fictional company data and mock `aws` CLI |
 | `demo/install-check.mjs` | Installs the packed tool into an empty folder and runs it to the end (`npm run test:install`) |
+| `tools/compare.mjs` | Compares permission results with the AWS Policy Simulator (`npm run compare`). Not part of the installed tool. |
 | `test/` | Runs the actual tool with the fictional company data to check results |

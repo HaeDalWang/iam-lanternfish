@@ -74,6 +74,8 @@ node iam-lanternfish.mjs --help
 
 이 수치는 작업 하나하나가 허용되는지 계산한 것만 잰 결과입니다. "관리자가 될 수 있나" 같은 위험 판정이 맞는지는 재지 않았습니다. 위험 판정은 가상 데이터 테스트로만 확인합니다.
 
+`npm run compare`로 자기 계정에서 같은 방식의 비교를 해 볼 수 있습니다. 건수와 가린 ARN만 출력합니다. 쓰는 법은 [CONTRIBUTING.md](CONTRIBUTING.md#compare-with-the-aws-policy-simulator)(영어)에 있습니다. 위 수치는 이 스크립트가 생기기 전에 잰 것이라 이 스크립트의 결과가 아닙니다.
+
 ## 아직 못 하는 것
 
 - SCP와 RCP는 반영하지 않습니다. 실제로는 막힌 권한이 가능하다고 나올 수 있습니다.
@@ -102,6 +104,10 @@ node iam-lanternfish.mjs --help
 | [Cartography](https://github.com/cartography-cncf/cartography) | IAM 외 자산까지 Neo4j에 모으고 싶을 때 |
 | [iam-lens](https://github.com/act-security-labs/iam-lens) | 요청 하나하나를 명령줄에서 확인하고 싶을 때 (이 도구가 계산에 쓰는 도구) |
 | [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | AWS 공식 도구로 특정 리소스에 누가 접근할 수 있는지 확인할 때 |
+
+## 기여
+
+AWS 계정이 없어도 새 판정을 만들고 시험할 수 있습니다. [CONTRIBUTING.md](CONTRIBUTING.md)(영어)를 보세요. 위험한 것을 놓쳤다면 [비공개로 신고](SECURITY.md)해 주세요.
 
 ## 라이선스
 

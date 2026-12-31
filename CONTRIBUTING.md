@@ -1,0 +1,124 @@
+# Contributing
+
+Thank you for helping. Issues and pull requests are welcome in English or Korean.
+
+## Never share real results
+
+Files in `out/` describe attack paths into your AWS accounts. Do not attach them, paste from them, or show screenshots of them, not even with names removed by hand. Rewrite the case with made-up names. The account numbers in `demo/acme.mjs` (`111122223333` and so on) are safe to use.
+
+- **Something risky was not flagged:** use the [private report](https://github.com/HaeDalWang/iam-lanternfish/security/advisories/new). See [SECURITY.md](SECURITY.md).
+- **Something harmless was flagged:** open an issue with the "Not risky, but the tool flagged it" form.
+
+## Set up
+
+You need Node.js 22 or later. You do not need an AWS account.
+
+```sh
+git clone https://github.com/HaeDalWang/iam-lanternfish
+cd iam-lanternfish
+npm ci --ignore-scripts
+npm test           # runs the real tool against made-up accounts
+npm run demo       # rebuilds docs/demo; open docs/demo/index.html in a browser
+```
+
+Tests and the demo never reach AWS. `demo/bin/aws` is a stand-in for the AWS CLI that answers from `demo/acme.mjs`:
+
+| Account | Used for |
+| --- | --- |
+| `acme-prod`, `acme-shared` | The public demo. Changing them changes the screenshots. |
+| `acme-lab` | Tests only. One small Role or user per case. |
+
+To look at a test account on the screen:
+
+```sh
+PATH="$PWD/demo/bin:$PATH" node iam-lanternfish.mjs --profiles acme-lab --regions ap-northeast-2 --out /tmp/lab
+```
+
+## Add a new rule
+
+The example adds a rule for principals that can take the account out of AWS Organizations. Replace the names with yours.
+
+**1. Add one case that must be flagged and one that must not** to `roles` in `lab()` in `demo/acme.mjs`. Without the second one, a rule that flags everything would pass.
+
+```js
+only('leaves-org', allow('organizations:LeaveOrganization')),
+only('reads-org', allow('organizations:DescribeOrganization')),
+```
+
+`only(name, ...statements)` makes a Role with an inline policy. `allow(action, resource, condition)` and `deny(...)` make statements; `resource` defaults to `*`. The same file has more helpers for groups, boundaries, and trust policies.
+
+**2. Write the test first**, in `test/leave-org.test.mjs`:
+
+```js
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { run } from '../demo/run.mjs'
+
+test('the account can be taken out of the organization', () => {
+  const { findings } = run(mkdtempSync(join(tmpdir(), 'iam-lanternfish-test-')), {}, 'acme-lab')
+  const rules = (name) => findings.filter((f) => f.principal.endsWith(`/${name}`)).map((f) => f.rule)
+  assert.deepEqual(rules('leaves-org'), ['power-leave-org'])
+  assert.deepEqual(rules('reads-org'), [])
+})
+```
+
+Run `node --test test/leave-org.test.mjs`. It should fail because the first list is empty.
+
+**3. Add the rule** in `iam-lanternfish.mjs`:
+
+- `powersOf` decides what a principal can do. Add a line to its list. `p.anywhere` holds actions allowed without a resource limit or condition. For one target, use `p.allows(action, arn)`.
+
+  ```js
+  p.anywhere.has('organizations:LeaveOrganization') && 'leave-org',
+  ```
+
+- `ORDER` lists the rules in the order the screen shows them. Add `'power-leave-org'`. The name is `power-` plus the name you used in `powersOf`.
+
+Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin are built from `hops` in `iam-lanternfish.mjs`.
+
+**4. Add the words** to `text.json`, in Korean and English. If you do not write Korean, put the English text in `ko` as well and say so in the pull request.
+
+```json
+"rule.power-leave-org.title": {"ko": "…", "en": "Can leave the organization"},
+"rule.power-leave-org.why": {"ko": "…", "en": "Can take this account out of AWS Organizations, so its SCPs stop applying."},
+"rule.power-leave-org.tag": {"ko": "…", "en": "Can leave the organization"},
+```
+
+**5. Run `npm test`.** Your test should pass, and so should all the others.
+
+**6. Update what readers see:** the list of rules in `docs/how-it-works.md` and `docs/how-it-works.ko.md`, both READMEs if a limit changed, and `npm run demo`.
+
+## What we check in a pull request
+
+- **When unsure, say so.** Calling something safe when it is not is the worst mistake this tool can make. If data could not be read, list it as failed to read. If a condition decides, say "when conditions match".
+- Every new rule has a case that is flagged and a case that is not.
+- Only read commands go to AWS. Never call an API whose answer can hold secrets: `lambda:ListFunctions`, `lambda:GetFunction*`, `ecs:DescribeTaskDefinition`, `ec2:DescribeInstanceAttribute`, `ssm:GetParameter*`, `secretsmanager:GetSecretValue`. A new AWS command also goes into the permission list in both `how-it-works` files.
+- No new packages or frameworks. The screen is one file, `view.html`, and follows [DESIGN.md](DESIGN.md) (in Korean).
+- If the screen changed, attach light and dark screenshots of the demo.
+- No real account numbers, company names, or people's names.
+
+## Compare with the AWS Policy Simulator
+
+If you can use a real account, this checks the permission calculation against AWS:
+
+```sh
+node iam-lanternfish.mjs --profiles my-profile
+npm run compare -- --profile my-profile
+```
+
+It picks random principals, actions, and resources, and asks AWS about each with `iam:SimulatePrincipalPolicy`, which only reads. It prints counts, action names, and masked ARNs such as `arn:aws:iam::************:role/#1`. Names, account numbers, and resource names are not printed.
+
+| Field | Meaning |
+| --- | --- |
+| `saidNoButAllowed` | The tool said no and AWS said yes. **This should be 0.** If it is not, please use the private report. |
+| `saidYesButDenied` | The tool said yes and AWS said no |
+| `notCompared` | Left out, with the reason: `conditional` (the tool answered "when conditions match"), `unresolvedCondition` (AWS denied it, but a condition value was missing), `blockedByScp`, or an AWS error name |
+
+KMS actions and `sts:AssumeRole` are never picked. They also depend on the key policy or the trust policy, which the simulator does not check for Roles.
+
+## License
+
+By contributing you agree that your work is released under [AGPL-3.0-or-later](LICENSE).
