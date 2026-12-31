@@ -49,7 +49,8 @@ The output has 3 views. All three share the same selection.
 </picture>
 
 - Instead of checking raw policy text, it evaluates effectively allowed actions by accounting for wildcards, Deny, and permission boundaries. It uses open-source `iam-lens` for evaluation.
-- Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, and ECS.
+- Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
+- Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
 - Unreadable data is never hidden; it is listed as failed to read ("조회 실패"). If policy content cannot be read, the Role is raised at the highest severity.
 
@@ -78,7 +79,9 @@ These numbers only measure whether each single action is allowed. They do not me
 - Paths that use an EC2 Role by connecting to the instance over SSM or SSH, or by modifying existing Lambda code are not included.
 - Does not check access key age.
 - Lambda and ECS connections only appear in regions where AWS Config is enabled.
-- Multiple accounts, Lambda/ECS connections, and permission boundaries have not been tested in real accounts yet. The first two have only been tested with synthetic data.
+- EKS IRSA is shown from the service account written in the trust policy. Whether that pod is actually running is not checked.
+- OIDC providers that are not in the AWS table (self-hosted GitLab, Google, and others) are not judged as open or closed.
+- Multiple accounts, Lambda/ECS/EKS connections, OIDC trust policy checks, and permission boundaries have not been tested in real accounts yet. They have only been tested with synthetic data.
 - The UI and the messages in `findings.json` are in Korean only.
 
 ## Security

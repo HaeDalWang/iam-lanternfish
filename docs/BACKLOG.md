@@ -15,17 +15,6 @@
 
 ## 할 일
 
-### [duet] 2. EKS와 OIDC 신뢰 정책
-
-- **EKS IRSA**: Federated가 `oidc.eks.*`인 신뢰 정책에 `sub` 조건이 없거나 `system:serviceaccount:*`처럼 모든 네임스페이스를 가리키면 "클러스터의 모든 파드가 assume 가능"으로 올린다. 지금은 걸리지 않는다.
-- IRSA Role은 컴퓨트에 붙은 것으로 본다. 신뢰 정책의 네임스페이스와 서비스 어카운트를 이름으로 쓴다.
-- **EKS Pod Identity**: `pods.eks.amazonaws.com`을 신뢰하는 Role을 클러스터와 잇는다. 어떤 읽기 API로 Role을 알 수 있는지 AWS 문서로 확인하고 필요한 권한 목록을 고친다. 권한이 없으면 이 부분만 `조회 실패`로 나온다.
-- **GitHub Actions**: 지금은 조건에 `:sub` 글자가 있는지만 본다. `repo:*`처럼 조직을 제한하지 않는 값도 올린다. `sub` 없이 `job_workflow_ref`로 제한한 것은 걸리지 않아야 한다.
-- **GitLab, Terraform Cloud 등**: AWS가 [제공자마다 필요한 조건](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)을 표로 정해 두었다. 그 표대로 판정한다. AWS는 새로 만들거나 고치는 신뢰 정책만 막으므로 옛 Role에는 빠져 있을 수 있다.
-- 이렇게 열려 있는 Role이 관리자급이면 `즉시 확인`이다.
-
-끝난 기준: 제공자마다 조건이 없는 예, 와일드카드인 예, 제대로 제한한 예가 테스트에 있다. 제대로 제한한 것은 걸리지 않는다.
-
 ### [duet] 3. 처음 설치하는 사람이 막히는 곳
 
 - npm으로 설치하면 `./node_modules/@actsecurity/iam-collect` 경로가 없어서 `ERR_MODULE_NOT_FOUND`로 멈춘다. 설치 위치와 관계없이 찾게 고치고 `bin`과 `files`를 넣는다. npm 배포는 사람이 한다.

@@ -22,6 +22,7 @@ For each account, the tool sends only read-only AWS CLI commands to collect the 
 
 - **IAM**: Reads account-wide IAM details (`get-account-authorization-details`) and the current versions of attached AWS managed policies. Managed policy versions do not change, so they are stored in `cache/` and reused.
 - **Compute**: Reads roles for EC2 instances and for Lambda and ECS recorded in AWS Config. Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` include environment variable values with no option to exclude them. To keep secrets out of the tool, it reads these from AWS Config instead (only regions with Config enabled appear).
+- **EKS**: For IRSA, the namespace and service account written in the trust policy are treated as the compute. For Pod Identity, associations are read per cluster, only if some role trusts `pods.eks.amazonaws.com`. The list API (`ListPodIdentityAssociations`) does not return the role, so `DescribePodIdentityAssociation` is called once per association.
 - **CloudTrail**: Reads records of roles actually assumed over the last 7 days. It separates humans/other accounts from AWS services, keeps only counts, and does not store raw records.
 
 ## 2. Calculate permissions
@@ -34,7 +35,7 @@ Permissions written for resources that cannot use that action are excluded (for 
 
 ## 3. Find connections
 
-The tool finds connections where permissions carry over, including roles attached to EC2, Lambda, and ECS, as well as cross-account paths.
+The tool finds connections where permissions carry over, including roles attached to EC2, Lambda, ECS, and EKS, as well as cross-account paths.
 
 - **assume**: Connects only when both the trust policy and the caller's permissions allow it.
 - **PassRole**: Connects only when the caller can `iam:PassRole` that role, the role's trust policy allows that service, and the action to run the service (for example, `cloudformation:CreateStack` for CloudFormation) is also allowed. It checks the `iam:PassedToService` condition and targets 7 services (CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions).
@@ -50,10 +51,20 @@ Admin-level permissions are raised to `Check immediately` if they can be reached
 
 | Risk level | Criteria |
 | --- | --- |
-| Check immediately | Has admin-level permissions (admin, admin when conditions match, nearly all permissions, unrestricted IAM policy changes, can make itself admin, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>GitHub Actions trust policy has no repository restriction (`sub`)<br>Policy contents cannot be read |
-| Review recommended | Has the admin-level permissions or path above, without compute or external connections<br>Reads secrets or SSM parameters without target restrictions<br>Assumable by an external account without conditions |
+| Check immediately | Has admin-level permissions (admin, admin when conditions match, nearly all permissions, unrestricted IAM policy changes, can make itself admin, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>Trust policy for GitHub Actions or another shared external IdP (GitLab, Terraform Cloud, and others) does not restrict the organization<br>Any pod in an EKS cluster can assume it and it has admin-level permissions<br>Policy contents cannot be read |
+| Review recommended | Has the admin-level permissions or path above, without compute or external connections<br>Reads secrets or SSM parameters without target restrictions<br>Assumable by an external account without conditions<br>Assumable by any pod in an EKS cluster |
 | Review later | Assumable by an external account with conditions (`Review recommended` if it has admin-level permissions)<br>Assumable by 5 or more principals (`Review recommended` if it has admin-level permissions)<br>Unused for more than 90 days (from IAM `RoleLastUsed`) |
 | No findings | Does not match the criteria above (does not mean it is safe) |
+
+### OIDC trust policies
+
+The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html). AWS checks them only when a trust policy is created or changed, so older roles may lack them. A condition whose value does not name an organization is reported too.
+
+| Provider | Reported | Not reported |
+| --- | --- | --- |
+| EKS IRSA | no `sub`, `system:serviceaccount:*` | `system:serviceaccount:payments:*` |
+| GitHub Actions | no `sub`, `repo:*`, `repo:acme*` | `repo:acme/*`, `job_workflow_ref` starting with `acme/` |
+| GitLab, Terraform Cloud, and others | no `sub` (`aud` for some), `organization:*` | `organization:acme:*` |
 
 ## 5. Compare with the previous run
 
@@ -85,7 +96,10 @@ Only the IAM read permissions are required. If the remaining permissions are mis
         "ec2:DescribeInstances",
         "cloudtrail:LookupEvents",
         "config:DescribeConfigurationRecorderStatus",
-        "config:SelectResourceConfig"
+        "config:SelectResourceConfig",
+        "eks:ListClusters",
+        "eks:ListPodIdentityAssociations",
+        "eks:DescribePodIdentityAssociation"
       ],
       "Resource": "*"
     }
@@ -98,6 +112,7 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | Path | Role |
 | --- | --- |
 | `iam-lanternfish.mjs` | Reading, calculation, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `trust.mjs` | Judges OIDC trust policies |
 | `rules.json` | Names and descriptions of rating criteria |
 | `view.html` | Screen template; data is inserted here to make `map.html` |
 | `demo/` | Fictional company data and mock `aws` CLI |

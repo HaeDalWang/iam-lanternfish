@@ -47,6 +47,10 @@ function account(id, { users = [], groups = [], roles = [], policies = [] }) {
 const cdk = (kind, id) => `cdk-hnb659fds-${kind}-role-${id}-${REGION}`
 const oidc = (id, host) => ({ Federated: `arn:aws:iam::${id}:oidc-provider/${host}` })
 const web = 'sts:AssumeRoleWithWebIdentity'
+const CLUSTER = `oidc.eks.${REGION}.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE`
+/** IRSA 신뢰 정책. subject가 없으면 서비스 어카운트를 제한하지 않은 것이다. */
+const irsa = (id, subject, op = 'StringEquals') => trust(oidc(id, CLUSTER), { StringEquals: { [`${CLUSTER}:aud`]: 'sts.amazonaws.com' }, ...(subject && { [op]: { [`${CLUSTER}:aud`]: 'sts.amazonaws.com', [`${CLUSTER}:sub`]: subject } }) }, web)
+const podIdentity = trust({ Service: 'pods.eks.amazonaws.com' }, undefined, ['sts:AssumeRole', 'sts:TagSession'])
 
 /** step 1은 지난 점검, 그 뒤는 이번 점검. 둘의 차이가 "신규"와 "해소"로 나온다. */
 export function accounts(step) {
@@ -85,6 +89,9 @@ export function accounts(step) {
           { name: 'monitoring-integration', last: 0, trusts: [trust({ AWS: `arn:aws:iam::${MONITORING}:root` }, { StringEquals: { 'sts:ExternalId': 'demo-external-id' } })], inline: [allow(['cloudwatch:GetMetricData', 'cloudwatch:ListMetrics', 'ec2:DescribeInstances', 'tag:GetResources'])] },
           { name: 'customer-onboarding', last: 1, trusts: [service('lambda')], inline: [allow(['iam:CreateRole', 'iam:AttachRolePolicy'], `arn:aws:iam::${PROD}:role/tenant-*`)] },
           { name: 'break-glass', last: 60, trusts: [trust({ AWS: `arn:aws:iam::${PROD}:user/minji.ops` })], inline: [allow('*', '*', { Bool: { 'aws:MultiFactorAuthPresent': 'true' } })] },
+          { name: 'external-dns', last: 0, trusts: [irsa(PROD, 'system:serviceaccount:kube-system:external-dns')], inline: [allow('route53:ChangeResourceRecordSets', 'arn:aws:route53:::hostedzone/Z0EXAMPLE')] },
+          { name: 'log-shipper', last: 0, trusts: [irsa(PROD, 'system:serviceaccount:*', 'StringLike')], inline: [allow('s3:PutObject', 'arn:aws:s3:::acme-logs/*')] },
+          { name: 'payments-api', last: 0, trusts: [podIdentity], inline: [allow('dynamodb:GetItem', `arn:aws:dynamodb:${REGION}:${PROD}:table/payments`)] },
           { name: 'legacy-report', trusts: [service('lambda')], last: 480, inline: [allow('s3:GetObject', 'arn:aws:s3:::acme-reports/*')] },
           { name: 'old-backup', trusts: [service('backup')], inline: [allow(['backup:StartBackupJob'])] },
           { name: 'AWSServiceRoleForSupport', path: '/aws-service-role/support.amazonaws.com/', trusts: [service('support')], last: 5 },
@@ -99,6 +106,7 @@ export function accounts(step) {
         lambda: [['order-events', 'order-events-lambda'], ['thumbnail', 'thumbnail-lambda'], ['migrate-orders-2025', 'data-migration-lambda']].map(([resourceName, r]) => ({ resourceName, configuration: { role: `arn:aws:iam::${PROD}:role/${r}` } })),
         ecs: [{ resourceId: `arn:aws:ecs:${REGION}:${PROD}:task-definition/order-api:42`, configuration: { TaskRoleArn: `arn:aws:iam::${PROD}:role/order-api-task`, ExecutionRoleArn: `arn:aws:iam::${PROD}:role/ecs-task-execution` } }],
       } },
+      eks: { [REGION]: { 'acme-cluster': [{ ns: 'payments', sa: 'payments-api', role: `arn:aws:iam::${PROD}:role/payments-api` }] } },
       trail: { [REGION]: [
         ...Array.from({ length: 6 }, () => event('AssumeRole', PROD, 'partner-support', { type: 'AWSAccount', accountId: PARTNER })),
         ...Array.from({ length: 9 }, () => event('AssumeRole', PROD, cdk('deploy', PROD), { type: 'AssumedRole', sessionContext: { sessionIssuer: { arn: `arn:aws:iam::${SHARED}:role/ci-runner` } } })),
@@ -179,6 +187,12 @@ function lab() {
         only('mfa-deny-admin', allow('*'), deny('*', '*', { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } })),
         only('region-iam', allow('iam:*', '*', { StringEquals: { 'aws:RequestedRegion': 'us-east-1' } })),
         { ...only('drops-boundary', allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], own('role', 'drops-boundary'))), boundary: 's3-boundary' },
+        // 신뢰 정책
+        { name: 'eks-any-pod', trusts: [irsa(LAB)], last: 1 },
+        { name: 'eks-any-pod-admin', trusts: [irsa(LAB, 'system:serviceaccount:*:deployer', 'StringLike')], use: ['AdministratorAccess'], last: 1 },
+        { name: 'eks-one-team', trusts: [irsa(LAB, ['system:serviceaccount:team-a:*', 'system:serviceaccount:team-b:api'], 'StringLike')], last: 1 },
+        { name: 'gitlab-any-admin', trusts: [trust(oidc(LAB, 'gitlab.com'), { StringEquals: { 'gitlab.com:aud': 'https://gitlab.com' } }, web)], use: ['AdministratorAccess'], last: 1 },
+        { name: 'pod-identity', trusts: [podIdentity], last: 1 },
         // 걸리지 않아야 하는 Role
         { ...only('capped', allow('iam:PutRolePolicy', own('role', 'capped'))), boundary: 's3-boundary' },
         { ...only('unlocks-itself', allow('*')), boundary: 'loose-boundary' },
@@ -199,6 +213,7 @@ function lab() {
       ],
     }),
     ec2: {}, config: { [REGION]: { lambda: [], ecs: [] } }, trail: {},
+    eks: { [REGION]: { lab: [{ ns: 'web', sa: 'api', role: own('role', 'pod-identity'), target: own('role', 'unrelated') }] } },
   }
 }
 function event(eventName, id, role, userIdentity) {

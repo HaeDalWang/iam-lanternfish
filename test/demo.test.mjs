@@ -24,9 +24,10 @@ test('지난 점검과 이번 점검', () => {
   assert.ok(has(now, 'github-deploy', 'trust-github'))
   assert.equal(has(now, 'terraform-cloud', 'trust-github'), undefined)
   assert.ok(has(now, 'monitoring-integration', 'trust-external-cond'))
+  assert.equal(has(now, 'log-shipper', 'trust-eks').severity, '중간')
 
   // 필요한 것만 허용한 Role은 걸리지 않는다
-  for (const role of ['order-api-task', 'thumbnail-lambda', 'log-archive', 'billing-export']) assert.ok(!now.findings.some((f) => f.principal.endsWith(`/${role}`)), role)
+  for (const role of ['order-api-task', 'thumbnail-lambda', 'log-archive', 'billing-export', 'external-dns', 'payments-api']) assert.ok(!now.findings.some((f) => f.principal.endsWith(`/${role}`)), role)
 
   assert.ok(now.changes.added.every((id) => id.includes('partner-support')) && now.changes.added.length === 4)
   assert.deepEqual(now.changes.resolved.map((f) => f.principal.split('/').at(-1)), ['temp-debug'])
