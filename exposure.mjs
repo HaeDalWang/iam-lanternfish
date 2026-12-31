@@ -46,7 +46,7 @@ export function readsText(p, kinds) {
 }
 
 // ---------- 뚫리면 어디까지 되나 ----------
-export const SECRETS = ['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath']
+export const SECRETS = ['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath', 'ssm:GetParameterHistory']
 const SNAPSHOTS = ['ec2:ModifySnapshotAttribute', 'rds:ModifyDBSnapshotAttribute']
 const STAY = ['iam:CreateAccessKey', 'iam:CreateUser', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile', 'iam:UpdateAssumeRolePolicy']
 const HIDE = ['cloudtrail:StopLogging', 'cloudtrail:DeleteTrail', 'cloudtrail:PutEventSelectors', 'guardduty:DeleteDetector', 'config:StopConfigurationRecorder']
