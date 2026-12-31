@@ -37,6 +37,7 @@ test('로그인이 만료되면 다시 로그인하는 명령을 보여 준다',
 
 test('--lang en은 터미널 문구를 영어로 바꾸고, 없는 언어는 알린다', () => {
   assert.match(start(['--help', '--lang', 'en']).stdout, /^Usage: iam-lanternfish/)
+  assert.match(start(['--lang', 'ko', '--lang=en', '--help']).stdout, /^Usage/)
   assert.match(oneLine(start(['--lang', 'en', '--nope'])), /^Unknown option: --nope /)
   assert.match(oneLine(start(['--lang', 'fr'])), /값이 잘못된 옵션: --lang fr/)
 })

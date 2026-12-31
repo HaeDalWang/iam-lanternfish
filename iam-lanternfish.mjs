@@ -25,7 +25,7 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h', default: false },
 }
 // 옵션을 읽다가 난 오류도 고른 언어로 알려야 해서 먼저 찾아 둔다
-const asked = process.argv.join(' ').match(/--lang[= ](\w+)/)?.[1]
+const asked = [...process.argv.join(' ').matchAll(/--lang[= ](\w+)/g)].at(-1)?.[1]
 const lang = LANGS.includes(asked) ? asked : OPTIONS.lang.default
 function stop(message) {
   console.error(message[lang])
