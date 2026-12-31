@@ -28,10 +28,10 @@ Comments, test names, and demo output are in Korean; `text.json` has every messa
 | `acme-prod`, `acme-shared` | The public demo. Changing them changes the screenshots. |
 | `acme-lab`, `acme-reach` | Tests only. One small Role or user per case. |
 
-To look at a test account on the screen:
+To look at a test account on the screen (`XDG_CACHE_HOME` keeps the made-up policies out of your real cache):
 
 ```sh
-PATH="$PWD/demo/bin:$PATH" node iam-lanternfish.mjs --profiles acme-lab --regions ap-northeast-2 --out /tmp/lab
+XDG_CACHE_HOME=/tmp/lab-cache PATH="$PWD/demo/bin:$PATH" node iam-lanternfish.mjs --profiles acme-lab --regions ap-northeast-2 --out /tmp/lab
 ```
 
 ## Add a new rule
