@@ -55,6 +55,7 @@ The output has 3 views. All three share the same selection.
 - Chains assume, IAM changes, and PassRole to show step-by-step paths to admin. Narrow permissions count too, if they let a principal change itself or a Role it can move to. It also connects cross-account paths and Roles attached to EC2, Lambda, ECS, and EKS.
 - Finds OIDC trust policies for GitHub Actions, GitLab, Terraform Cloud, EKS, and others that are open to other organizations or to every pod. The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html).
 - Finds who can download every S3 file, DynamoDB table, SQS message, or log, and who can see secrets written in environment variables. It goes by allowed actions, so `ReadOnlyAccess`, `ViewOnlyAccess`, and a Role with only `s3:GetObject` blocked each get a different answer.
+- Shows the age and last use of each user's active access keys, flags keys older than 90 days, and flags a root user key as check immediately.
 - Gives AWS CLI commands for each risky user or Role: first one that stops it and can be undone, then, folded away, one that backs it up and deletes it. The tool never runs them.
 - Shows what an attacker could do with the selected user or Role: take data out, gain other access, keep a way back in, hide traces, and delete or run up costs. Each is possible, with conditions, not possible, or unknown when something could not be read.
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
@@ -86,7 +87,7 @@ You can run the same kind of comparison on your own account with `npm run compar
 - Does not find paths that become admin by detaching a policy that contains a Deny.
 - A download that a bucket policy or KMS key policy blocks may still appear under "Downloads all data". Other stores such as S3 directory buckets, RDS, and Redshift are not checked.
 - Entering compute over SSH or EC2 Instance Connect, or running commands in EKS pods, is not included. Whether the SSM agent or ECS Exec is on is not checked, so those paths are shown as "only when conditions match".
-- Does not check access key age.
+- For the root user, shows only whether an access key or signing certificate exists. Its age is not checked.
 - Lambda and ECS connections only appear in regions where AWS Config is on and records those types. Otherwise they are listed as failed to read.
 - EKS IRSA is shown from the service account written in the trust policy. Whether that pod is actually running is not checked.
 - OIDC providers that are not in the AWS table (self-hosted GitLab, Google, and others) are not judged as open or closed.
@@ -96,7 +97,7 @@ You can run the same kind of comparison on your own account with `npm run compar
 
 - **Read-only**: Sends only read commands to AWS. The commands it shows for stopping or deleting a Role are text to copy; the tool does not run them. The generated HTML makes no external requests. Required permissions are listed in [Permissions](docs/how-it-works.md#permissions).
 - **No secrets collected**: Responses from `lambda:ListFunctions` and `ecs:DescribeTaskDefinition` contain environment variable values with no option to exclude them. To prevent secrets from entering the tool, those APIs are not called and AWS Config is read instead.
-- **Handle output carefully**: The `out/` folder contains your accounts' attack paths as-is. It also holds your profile names inside the commands. Do not commit it or upload it to a public link.
+- **Handle output carefully**: The `out/` folder contains your accounts' attack paths as-is. It also holds your profile names and full access key IDs, because the commands need them (never the secret keys; AWS does not return those). Elsewhere on the screen only the last 4 characters of a key ID are shown. Do not commit it or upload it to a public link.
 
 ## When another tool fits better
 

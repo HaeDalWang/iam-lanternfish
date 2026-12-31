@@ -87,6 +87,19 @@ Shows what can be done with the permissions of the selected user or role, in fiv
 - If policies, compute, or another account could not be read and the answer depends on them, it is `unknown`, not `not possible`.
 - `Not possible` means none of the actions in the table are allowed. It does not rule out other ways.
 
+### Access keys
+
+| What | API | Risk level |
+| --- | --- | --- |
+| An active key created more than 90 days ago | `iam:ListAccessKeys`, `iam:GetAccessKeyLastUsed` | `Review recommended` |
+| A root user access key or signing certificate | `iam:GetAccountSummary` | `Check immediately` |
+
+- 90 days comes from [IAM.3](https://docs.aws.amazon.com/securityhub/latest/userguide/iam-controls.html) in AWS Security Hub.
+- Inactive keys are listed but not counted as a risk. For root, an inactive key is enough, because AWS only tells whether one exists.
+- `No recorded use` means not used since April 22, 2015.
+- Why not the credential report: it can be up to 4 hours old, and it has no key IDs, which the commands to turn off a key need.
+- Without permission, only that part shows as `failed to read`.
+
 ### OIDC trust policies
 
 The conditions each provider needs follow the [AWS table](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html). AWS checks them only when a trust policy is created or changed, so older roles may lack them. A condition whose value does not name an organization is reported too.
@@ -106,12 +119,13 @@ Each risk item gets a unique ID (criterion + user/role + evidence) to compare wi
 For each user or role with a risk, the tool writes commands to paste into bash or zsh. It does not run them. `findings.json` holds the same commands under `commands`, by ARN, with `reversible` telling whether they can be undone.
 
 - **Stop**: Attaches the AWS managed policy `AWSDenyAll`, which blocks every action. The command to undo it is right below.
+- **Turn off an access key**: For each active key, a command to make it `Inactive` and one to turn it back on. Folded, because they hold the full key ID.
 - **Delete**: Saves the current settings to a file → detaches policies → removes it from instance profiles and groups → deletes it. It goes on only after checking that the saved file contains the role. If the last delete fails, it attaches `AWSDenyAll` to keep it stopped.
 - Every command first checks the account number of the profile, and nothing runs after a step that fails.
-- If it is attached to compute or was used in the last 7 days, it is marked "In use now". If there is no such sign but some compute or CloudTrail events could not be read, it says the check is incomplete. It always says so for users, because their last use is not read. If it is the role behind the profile that ran the check, the tool warns that you cannot undo it with that profile.
-- No commands are made for service-linked roles or for roles created by IAM Identity Center (`/aws-reserved/`).
+- If it is attached to compute or was used in the last 7 days, it is marked "In use now". If there is no such sign but some compute or CloudTrail events could not be read, it says the check is incomplete. Console sign-ins are not read, so for users it always says so unless a key was used in the last 7 days. If it is the role behind the profile that ran the check, the tool warns that you cannot undo it with that profile.
+- No commands are made for service-linked roles or for roles created by IAM Identity Center (`/aws-reserved/`), or for the root user.
 - No commands are made if a name does not follow IAM rules (letters, digits, and `_+=,.@-`).
-- Deleting a user fails at the last command if access keys, MFA devices, SSH keys, certificates, or service-specific credentials (Git, Bedrock API keys) remain. These are not read, so they are not in the commands.
+- Deleting a user also deletes its access keys. MFA devices, SSH keys, certificates, and service-specific credentials (Git, Bedrock API keys) are not read, so the last command fails if any remain.
 
 ![Commands to respond for the web-server role](img/commands-en.png)
 
@@ -139,6 +153,9 @@ Only the IAM read permissions are required. If the remaining permissions are mis
         "iam:ListAccountAliases",
         "iam:ListPolicies",
         "iam:GetPolicyVersion",
+        "iam:ListAccessKeys",
+        "iam:GetAccessKeyLastUsed",
+        "iam:GetAccountSummary",
         "ec2:DescribeInstances",
         "cloudtrail:LookupEvents",
         "config:DescribeConfigurationRecorderStatus",

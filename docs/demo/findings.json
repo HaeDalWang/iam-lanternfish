@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T07:12:50.768Z",
+ "generatedAt": "2026-12-31T07:29:10.524Z",
  "lang": "ko",
  "accounts": [
   {
@@ -58,7 +58,7 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T071244",
+  "since": "2026-12-31T072903",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -102,7 +102,7 @@
   "principals": 30,
   "compute": 12,
   "high": 9,
-  "all": 39
+  "all": 40
  },
  "findings": [
   {
@@ -225,6 +225,20 @@
    "evidence": {
     "ko": "token.actions.githubusercontent.com, sub 조건 없음",
     "en": "token.actions.githubusercontent.com, no sub condition"
+   }
+  },
+  {
+   "id": "key-old|arn:aws:iam::111122223333:user/minji.ops|…7Q2M",
+   "severity": "medium",
+   "rule": "key-old",
+   "principal": "arn:aws:iam::111122223333:user/minji.ops",
+   "text": {
+    "ko": "90일 넘은 액세스 키",
+    "en": "Access key older than 90 days"
+   },
+   "evidence": {
+    "ko": "…7Q2M, 만든 지 412일 · 마지막 사용 2026-12-30",
+    "en": "…7Q2M, 412 days old · Last used 2026-12-30"
    }
   },
   {
@@ -626,12 +640,22 @@
      "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
     },
     {
+     "kind": "key-off",
+     "reversible": true,
+     "key": "DEMOACCESSKEY0007Q2M",
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam update-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY0007Q2M' --status Inactive --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
+     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam update-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY0007Q2M' --status Active --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+    },
+    {
      "kind": "delete",
      "reversible": false,
-     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-minji.ops-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter User --query \"UserDetailList[?UserName=='minji.ops']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"UserName\"' \"$f\" && \\\naws iam remove-user-from-group --user-name 'minji.ops' --group-name 'admins' --profile 'acme-prod' && \\\n{ aws iam delete-login-profile --user-name 'minji.ops' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam detach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-user --user-name 'minji.ops' --profile 'acme-prod' || { aws iam attach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
+     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-minji.ops-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter User --query \"UserDetailList[?UserName=='minji.ops']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"UserName\"' \"$f\" && \\\naws iam remove-user-from-group --user-name 'minji.ops' --group-name 'admins' --profile 'acme-prod' && \\\naws iam delete-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY0007Q2M' --profile 'acme-prod' && \\\naws iam delete-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY000K8PD' --profile 'acme-prod' && \\\n{ aws iam delete-login-profile --user-name 'minji.ops' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam detach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-user --user-name 'minji.ops' --profile 'acme-prod' || { aws iam attach-user-policy --user-name 'minji.ops' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
     }
    ],
-   "isUseUnknown": true
+   "inUse": {
+    "ko": "액세스 키 마지막 사용 2026-12-30",
+    "en": "access key last used 2026-12-30"
+   }
   },
   "arn:aws:iam::111122223333:role/cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2": {
    "list": [

@@ -53,12 +53,17 @@ const CLUSTER = `oidc.eks.${REGION}.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EX
 const irsa = (id, subject, op = 'StringEquals') => trust(oidc(id, CLUSTER), { StringEquals: { [`${CLUSTER}:aud`]: 'sts.amazonaws.com' }, ...(subject && { [op]: { [`${CLUSTER}:aud`]: 'sts.amazonaws.com', [`${CLUSTER}:sub`]: subject } }) }, web)
 const podIdentity = trust({ Service: 'pods.eks.amazonaws.com' }, undefined, ['sts:AssumeRole', 'sts:TagSession'])
 
+/** 액세스 키. used가 없으면 쓴 기록이 없는 것이다. 비밀값 검사에 걸리지 않게 실제 키의 앞 글자(AKIA)를 쓰지 않는다. */
+const key = (tail, created, used, status = 'Active') => ({ id: `DEMOACCESSKEY000${tail}`, status, created: ago(created),
+  used: used == null ? { ServiceName: 'N/A', Region: 'N/A' } : { LastUsedDate: ago(used), ServiceName: 's3', Region: REGION } })
+
 /** step 1은 지난 점검, 그 뒤는 이번 점검. 둘의 차이가 "신규"와 "해소"로 나온다. */
 export function accounts(step) {
   const before = step === '1'
   return {
     'acme-prod': {
       id: PROD,
+      keys: { 'minji.ops': [key('7Q2M', 412, 1), key('K8PD', 640, null, 'Inactive')], 'billing-export': [key('3XWR', 20, 2)] },
       iam: account(PROD, {
         users: [
           { name: 'minji.ops', group: 'admins' },
@@ -146,6 +151,8 @@ function lab() {
   const only = (name, ...inline) => ({ name, trusts: [service('ec2')], last: 1, inline })
   return {
     id: LAB,
+    rootKey: true,
+    keys: { 'admin.kim': [key('AAA1', 91), key('AAA2', 89, 3)], 'dev.lee': [key('BBB1', 400, 200, 'Inactive')], 'join-admins': [key('CCC1', 365, 30)] },
     iam: account(LAB, {
       users: [
         { name: 'admin.kim', group: 'admins' },

@@ -16,14 +16,21 @@ const END = ` \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false
 const DENY = `--policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'`
 
 test('사용자의 명령', () => {
-  const { list: [stop, remove], inUse } = of(prod, 'minji.ops')
-  assert.deepEqual([stop.kind, stop.reversible, remove.kind, remove.reversible, inUse], ['stop', true, 'delete', false, undefined])
+  const { list: [stop, keyOff, remove, ...rest], inUse, isUseUnknown } = of(prod, 'minji.ops')
+  assert.deepEqual([stop, keyOff, remove].map((c) => [c.kind, c.reversible]), [['stop', true], ['key-off', true], ['delete', false]])
+  assert.deepEqual([rest, isUseUnknown], [[], undefined])
+  assert.match(inUse.ko, /^액세스 키 마지막 사용 \d{4}-\d\d-\d\d$/)
   assert.equal(stop.command, `${CHECK}aws iam attach-user-policy --user-name 'minji.ops' ${DENY}${END}`)
   assert.equal(stop.undo, `${CHECK}aws iam detach-user-policy --user-name 'minji.ops' ${DENY}${END}`)
+  // 비활성 키는 끌 것이 없고, 사용자를 지울 때는 함께 지운다
+  assert.equal(keyOff.command, `${CHECK}aws iam update-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY0007Q2M' --status Inactive --profile 'acme-prod'${END}`)
+  assert.equal(keyOff.undo, `${CHECK}aws iam update-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY0007Q2M' --status Active --profile 'acme-prod'${END}`)
   assert.equal(remove.command, `${CHECK}f="iam-backup-111122223333-minji.ops-$(date +%Y%m%d%H%M%S).json" && \\
 aws iam get-account-authorization-details --filter User --query "UserDetailList[?UserName=='minji.ops']|[0]" --output json --profile 'acme-prod' > "$f" && \\
 grep -q '"UserName"' "$f" && \\
 aws iam remove-user-from-group --user-name 'minji.ops' --group-name 'admins' --profile 'acme-prod' && \\
+aws iam delete-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY0007Q2M' --profile 'acme-prod' && \\
+aws iam delete-access-key --user-name 'minji.ops' --access-key-id 'DEMOACCESSKEY000K8PD' --profile 'acme-prod' && \\
 { aws iam delete-login-profile --user-name 'minji.ops' --profile 'acme-prod' 2>/dev/null || true; } && \\
 { aws iam detach-user-policy --user-name 'minji.ops' ${DENY} 2>/dev/null || true; } && \\
 { aws iam delete-user --user-name 'minji.ops' --profile 'acme-prod' || { aws iam attach-user-policy --user-name 'minji.ops' ${DENY}; false; }; }${END}`)
@@ -64,9 +71,9 @@ aws iam remove-role-from-instance-profile --role-name 'web-server' --instance-pr
 
 test('쓰는 흔적이 없어도 읽지 못한 것이 있으면 모른다고 적는다', () => {
   assert.equal(of(prod, 'legacy-report').isUseUnknown, undefined)
-  const lost = run(temp(), { DEMO_DENY: 'cloudtrail' }, 'acme-prod').commands
+  const [lost, noKeys] = ['cloudtrail', 'list-access-keys'].map((DEMO_DENY) => run(temp(), { DEMO_DENY }, 'acme-prod').commands)
   assert.equal(of(lost, 'legacy-report').isUseUnknown, true)
-  assert.deepEqual([of(lost, 'web-server').isUseUnknown, of(prod, 'minji.ops').isUseUnknown], [undefined, true])
+  assert.deepEqual([of(lost, 'web-server').isUseUnknown, of(noKeys, 'minji.ops').isUseUnknown], [undefined, true])
 })
 
 test('AWS가 관리하는 Role에는 명령이 없다', () => {
@@ -95,6 +102,7 @@ test('IAM 이름 규칙에 맞지 않는 값으로는 명령을 만들지 않는
     assert.deepEqual(commandsFor(role('ok', { InstanceProfileList: [{ Arn: `arn:aws:iam::111122223333:instance-profile/${bad}` }] }), where), { why: 'unsafe-name' }, bad)
     if (bad) assert.deepEqual(commandsFor(role('ok', { AttachedManagedPolicies: [{ PolicyArn: `arn:aws:iam::111122223333:policy/${bad}` }] }), where), { why: 'unsafe-name' }, bad)
   }
+  for (const id of [`x'; id #`, 'short', '$(id)$(id)$(id)$(id)']) assert.deepEqual(commandsFor(role('ok'), { ...where, keys: [{ id, active: true }] }), { why: 'unsafe-name' }, id)
   assert.deepEqual(commandsFor(role('ok'), { ...where, profile: 'a\nb' }), { why: 'unsafe-name' })
   assert.ok(commandsFor(role('A_b+=,.@-9', { AttachedManagedPolicies: [{ PolicyArn: 'arn:aws:iam::111122223333:policy/team/a_b' }] }), where).list)
 })
