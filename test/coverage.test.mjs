@@ -57,6 +57,10 @@ test('읽지 않는 리소스로 얻는 길은 조건부이고, 필요한 작업
   assert.deepEqual(hops('passes-web'), [['pass', 'tasks.apprunner.amazonaws.com', 'web-admin', false]])
   assert.deepEqual(hops('passes-web-elsewhere'), [])
   assert.deepEqual(hops('passes-if-mfa'), [['pass', 'glue.amazonaws.com', 'job-admin', true]])
+  assert.deepEqual(hops('job-deny-if-no-mfa'), [['pass', 'glue.amazonaws.com', 'job-admin', true]])
+  assert.deepEqual(hops('job-denied'), [])
+  assert.deepEqual(hops('creates-by-change-set'), [['pass', 'cloudformation.amazonaws.com', 'stack-admin', false]])
+  assert.equal(map.findings.find((f) => short(f.principal) === 'edits-through' && f.rule === 'power-raise')?.evidence.ko, 'editor로 iam:AttachRolePolicy: edited')
   // 공개된 93개에는 없지만 같은 서비스에서 되는 작업 묶음
   assert.deepEqual(hops('updates-service'), [['pass', 'ecs-tasks.amazonaws.com', 'task-admin', true]])
   assert.deepEqual(hops('runs-pipeline'), [['pass', 'ec2.amazonaws.com', 'server-admin', true]])

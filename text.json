@@ -185,7 +185,7 @@
  "view.this-account": {"ko": "이 계정 전체", "en": "All of this account"},
  "view.no-name": {"ko": "찾는 이름이 없습니다.", "en": "No matching names."},
  "view.why": {"ko": "왜 위험한가", "en": "Why it is risky"},
- "view.reuse": {"ko": "이미 있는 {service} 리소스에 {action} (이 Role을 쓰는지는 모름)", "en": "{action} on an existing {service} resource (whether it uses this Role is unknown)"},
+ "view.reuse": {"ko": "이미 있는 리소스에 {action} (이 Role을 쓰는지는 모름)", "en": "{action} on an existing resource (whether it uses this Role is unknown)"},
  "view.take": {"ko": "{compute}에 {action}", "en": "{action} on {compute}"},
  "view.blast": {"ko": "이 권한이 뚫리면", "en": "If this access is taken over"},
  "view.blast.later.yes": {"ko": "다른 권한을 얻으면 가능", "en": "Possible after gaining other access"},

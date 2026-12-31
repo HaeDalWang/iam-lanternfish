@@ -149,12 +149,18 @@ export async function permissions(client, arn) {
     if (against.some((x) => x.on === true && !conditionOf(x.s))) return null
     return hit.map(({ c, on }) => c.condition ?? (on === 'cond' || against.length ? UNSURE : undefined))
   }
+  /** 대상을 정하지 않고 이 작업이 되는가: true | 'cond' | false. 모든 대상을 막는 Deny는 allows(action)에 나오지 않아 따로 본다. */
+  const does = async (action) => {
+    const conditions = allows(action)
+    const d = await details(action)
+    const against = conditions ? list(deniesOf[action]).map(([, s]) => s).filter((s) => whole(d, s, true).length === (d?.templates.length || 1)) : []
+    if (!conditions || against.some((s) => !conditionOf(s))) return false
+    return against.length || conditions.every(Boolean) ? 'cond' : true
+  }
   /** 이 작업들을 다 할 수 있는 묶음만 남긴다. 조건이 붙어야 되는 작업이 하나라도 있으면 조건부다. */
-  const doableOf = (table) => table.flatMap((row) => {
-    const each = row.needs.map((a) => allows(a))
-    return each.every(Boolean) ? [{ ...row, conditional: !!row.isUnsure || each.some((c) => c.every(Boolean)) }] : []
-  })
-  const runs = doableOf(RUNS), reuses = doableOf(REUSES)
+  const doableOf = async (table) => (await Promise.all(table.map(async (row) => ({ ...row, each: await Promise.all(row.needs.map(does)) }))))
+    .filter((row) => row.each.every(Boolean)).map(({ each, ...row }) => ({ ...row, conditional: !!row.isUnsure || each.includes('cond') }))
+  const runs = await doableOf(RUNS), reuses = await doableOf(REUSES)
   /** 이 Role을 넘겨서 실행할 수 있는 서비스: [{ service, conditional }] */
   const passTo = (role) => {
     const mine = runs.filter((r) => trustsService(role, r.service))

@@ -51,8 +51,8 @@ const SNAPSHOTS = ['ec2:ModifySnapshotAttribute', 'rds:ModifyDBSnapshotAttribute
 const STAY = ['iam:CreateAccessKey', 'iam:CreateUser', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile', 'iam:UpdateAssumeRolePolicy']
 const HIDE = ['cloudtrail:StopLogging', 'cloudtrail:DeleteTrail', 'cloudtrail:PutEventSelectors', 'guardduty:DeleteDetector', 'config:StopConfigurationRecorder']
 const DESTROY = ['s3:DeleteObject', 's3:DeleteObjectVersion', 'ec2:RunInstances', 'bedrock:InvokeModel']
-/** 돌고 있는 컴퓨트의 Role을 얻는 작업. 묶어 둔 것은 다 있어야 한다. 사용자 데이터는 서버가 멈춰 있을 때만 바꿀 수 있고 켤 때 실행된다. */
-const TAKES = { EC2: ['ssm:SendCommand', 'ssm:StartSession', 'ec2-instance-connect:SendSSHPublicKey', ['ec2:ModifyInstanceAttribute', 'ec2:StartInstances'], ['ec2:ModifyInstanceAttribute', 'ec2:StopInstances'],
+/** 돌고 있는 컴퓨트의 Role을 얻는 작업. 묶어 둔 것은 다 있어야 한다. 사용자 데이터는 서버가 멈춰 있을 때 바꿀 수 있고 켤 때 실행된다. 멈추고 켜는 것은 남이 할 수도 있다. */
+const TAKES = { EC2: ['ssm:SendCommand', 'ssm:StartSession', 'ec2-instance-connect:SendSSHPublicKey', 'ec2:ModifyInstanceAttribute',
   ['codedeploy:CreateDeployment', 'codedeploy:RegisterApplicationRevision']], Lambda: ['lambda:UpdateFunctionCode'], ECS: ['ecs:ExecuteCommand'] }
 
 const RANK = { yes: 0, cond: 1, unknown: 2 }
@@ -74,7 +74,7 @@ const blocked = (documents, action) => naming(documents, action, 'Deny').some((s
 
 /**
  * p가 이 컴퓨트를 이용해 그 Role을 얻을 수 있는가: { action, conditional } | null.
- * SSM 에이전트와 ECS Exec이 켜져 있는지, SSH 포트가 열려 있는지, CodeDeploy가 그 서버에 배포하는지는 읽지 않으므로 조건부다.
+ * SSM 에이전트와 ECS Exec이 켜져 있는지, SSH 포트가 열려 있는지, 서버가 멈췄다 켜지는지, CodeDeploy가 그 서버에 배포하는지는 읽지 않으므로 조건부다.
  */
 export function takes(p, c) {
   if (c.note) return null // 실행 역할은 컨테이너 안에서 쓸 수 없고, 다른 계정의 Role은 한 번 더 넘어가야 한다

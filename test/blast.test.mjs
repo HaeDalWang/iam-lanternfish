@@ -28,7 +28,7 @@ test('돌고 있는 컴퓨트에 들어가 그 Role을 얻는 길을 찾는다',
 })
 
 test('그 컴퓨트에 닿지 않는 권한은 길이 아니다', () => {
-  for (const name of ['sends-no-document', 'sends-elsewhere', 'changes-other-code', 'connects-elsewhere', 'changes-attributes', 'redeploys', 'makes-change-set', 'passes-web-elsewhere', 'nothing']) {
+  for (const name of ['sends-no-document', 'sends-elsewhere', 'changes-other-code', 'connects-elsewhere', 'changes-other-user-data', 'redeploys', 'makes-change-set', 'passes-web-elsewhere', 'nothing']) {
     assert.deepEqual(hops(name), [], name)
     assert.equal(group(name, 'move').how, 'no', name)
   }

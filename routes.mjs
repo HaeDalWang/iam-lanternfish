@@ -13,7 +13,7 @@ const NEW = rows({
     ['bedrock-agentcore:CreateBrowser', 'bedrock-agentcore:StartBrowserSession', 'bedrock-agentcore:ConnectBrowserAutomationStream'],
   ],
   braket: [['braket:CreateJob']],
-  cloudformation: [['cloudformation:CreateStack']],
+  cloudformation: [['cloudformation:CreateStack'], ['cloudformation:CreateChangeSet', 'cloudformation:ExecuteChangeSet']],
   codebuild: [['codebuild:CreateProject', 'codebuild:StartBuild'], ['codebuild:CreateProject', 'codebuild:StartBuildBatch']],
   ec2: [['ec2:RunInstances'], ['ec2:RequestSpotInstances']],
   'ecs-tasks': [
@@ -34,7 +34,7 @@ const NEW = rows({
   states: [['states:CreateStateMachine', 'states:StartExecution']],
   'tasks.apprunner': [['apprunner:CreateService']],
 })
-/** PassRole이 있어도 이 도구가 읽지 않는 것(대기열, 작업 정의, 다른 Role 등)이 계정에 이미 있어야 되는 묶음 */
+/** PassRole이 있어도 이 도구가 읽지 않는 것(대기열, 작업 정의, 다른 Role 등)이 계정에 이미 있어야 되는 묶음. ECS 클러스터는 흔해서 따지지 않는다. */
 const NEW_IF = rows({
   // StackSet에 넘긴 Role은 그 Role이 assume할 수 있는 실행 Role까지 있어야 쓸모가 있다
   cloudformation: [['cloudformation:CreateStackSet', 'cloudformation:CreateStackInstances'], ['cloudformation:UpdateStackSet']],
@@ -47,7 +47,8 @@ const NEW_IF = rows({
   ],
   // RunTask와 StartTask는 이미 있는 작업 정의의 Role과 명령을 바꿔서 실행할 수 있다
   'ecs-tasks': [['ecs:RunTask'], ['ecs:StartTask'], ['ecs:RegisterTaskDefinition', 'ecs:UpdateService'], ['batch:RegisterJobDefinition', 'batch:SubmitJob']],
-  glue: [['glue:UpdateJob', 'glue:StartJobRun'], ['glue:UpdateJob', 'glue:CreateTrigger']],
+  // 바꾼 작업은 정해 둔 시간에 저절로 실행될 수도 있다
+  glue: [['glue:UpdateJob']],
   sagemaker: [['sagemaker:CreateNotebookInstance']],
 })
 export const RUNS = [...NEW, ...NEW_IF.map((r) => ({ ...r, isUnsure: true }))]
@@ -64,7 +65,8 @@ export const REUSES = rows({
   ],
   cloudformation: [['cloudformation:UpdateStack'], ['cloudformation:CreateChangeSet', 'cloudformation:ExecuteChangeSet']],
   codebuild: [['codebuild:StartBuild'], ['codebuild:StartBuildBatch']],
-  ec2: [['ec2:CreateLaunchTemplateVersion', 'ec2:ModifyLaunchTemplate']],
+  // 늘 최신 버전을 쓰는 Auto Scaling 그룹이면 기본 버전을 바꾸지 않아도 된다
+  ec2: [['ec2:CreateLaunchTemplateVersion']],
   'ecs-tasks': [['batch:SubmitJob']],
   glue: [['glue:UpdateDevEndpoint']],
   sagemaker: [
