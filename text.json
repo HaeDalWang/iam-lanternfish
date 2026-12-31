@@ -297,7 +297,7 @@
  "view.commands.delete": {"ko": "지우기 (되돌릴 수 없음)", "en": "Delete (cannot be undone)"},
  "view.commands.delete-run": {"ko": "백업하고 지우기", "en": "Back up and delete"},
  "view.commands.delete-note": {"ko": "설정을 지금 폴더에 파일로 저장한 뒤 지웁니다. 저장하지 못하면 멈춥니다. 마지막에 지우지 못하면 AWSDenyAll을 붙여 멈춘 상태로 둡니다.", "en": "Saves the settings to a file in the current folder, then deletes. Stops if saving fails. If the last delete fails, attaches AWSDenyAll to keep it stopped."},
- "view.commands.user-note": {"ko": "MFA 기기, SSH 키, 인증서, 읽지 못한 액세스 키가 남아 있으면 마지막 명령에서 멈춥니다.", "en": "Stops at the last command if MFA devices, SSH keys, certificates, or access keys that could not be read remain."},
+ "view.commands.user-note": {"ko": "MFA 기기, SSH 키, 인증서, 서비스별 자격 증명(Git, Bedrock API 키), 읽지 못한 액세스 키가 남아 있으면 마지막 명령에서 멈춥니다.", "en": "Stops at the last command if MFA devices, SSH keys, certificates, service-specific credentials (Git, Bedrock API keys), or access keys that could not be read remain."},
  "view.commands.service-linked": {"ko": "AWS 서비스가 관리하는 Role이라 명령을 만들지 않습니다.", "en": "No commands: an AWS service manages this Role."},
  "view.commands.reserved": {"ko": "IAM Identity Center가 관리하는 Role이라 명령을 만들지 않습니다. Identity Center에서 권한 세트나 할당을 바꾸세요.", "en": "No commands: IAM Identity Center manages this Role. Change the permission set or assignment there."},
  "view.commands.unsafe-name": {"ko": "이름이 IAM 규칙과 달라 명령을 만들지 않습니다.", "en": "No commands: a name does not follow IAM naming rules."},
