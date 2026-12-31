@@ -21,7 +21,7 @@ test('모든 문구가 두 언어로 있고 들어가는 값도 같다', () => {
 
 test('코드와 화면은 문구를 직접 적지 않고 text.json에서 가져온다', () => {
   // 주석, 언어 이름, 옛 결과를 읽는 표는 뺀다
-  const hangul = (text) => text.split('\n').map((l) => l.replace(/\/\*.*?\*\/|(^|\s)\/\/.*$|^\s*\*.*$/g, '')).filter((l) => /[가-힣]/.test(l) && !/<option value="ko"|OLD\b/.test(l))
+  const hangul = (text) => text.split(/\r?\n/).map((l) => l.replace(/\/\*.*?\*\/|(^|\s)\/\/.*$|^\s*\*.*$/g, '')).filter((l) => /[가-힣]/.test(l) && !/<option value="ko"|OLD\b/.test(l))
   for (const name of ['iam-lanternfish.mjs', 'trust.mjs', 'view.html']) assert.deepEqual(hangul(source(name)), [], name)
   const code = ['iam-lanternfish.mjs', 'trust.mjs'].map(source).join('\n')
   for (const [, key] of code.matchAll(/say\('([\w.-]+)'/g)) assert.ok(TEXT[key], key)
