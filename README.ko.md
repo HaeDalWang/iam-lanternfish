@@ -4,7 +4,7 @@
 
 여러 AWS 계정의 IAM을 읽어 HTML 파일 하나로 보여 주는 명령줄 도구입니다. 서버나 데이터베이스, 에이전트를 설치하지 않고 AWS에는 읽기 명령만 보냅니다.
 
-[English](README.md) · [예시 화면](https://haedalwang.github.io/iam-lanternfish/demo/) · [동작 원리](docs/how-it-works.ko.md)
+[English](README.md) · [빠른 시작](#빠른-시작) · [예시 화면](https://haedalwang.github.io/iam-lanternfish/demo/) · [동작 원리](docs/how-it-works.ko.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/map-dark.png">
@@ -12,6 +12,24 @@
 </picture>
 
 가상 회사 acme의 계정 2개를 예시로 만들고 실제 도구로 계산한 화면입니다. 외부 협력사 계정(`777788889999`)이 조건 없이 `partner-support` Role로 들어온 뒤, 2단계(CDK 배포 Role assume → CloudFormation에 PassRole) 만에 관리자가 되는 경로가 보입니다.
+
+## 빠른 시작
+
+Node.js 22 이상이 필요합니다. 내 계정을 볼 때는 AWS CLI v2와, 계정마다 로그인된 프로필이 있어야 합니다. 프로필에 줄 권한은 [필요한 권한](docs/how-it-works.ko.md#필요한-권한)에 있습니다.
+
+```sh
+git clone https://github.com/HaeDalWang/iam-lanternfish
+cd iam-lanternfish
+npm ci --ignore-scripts
+
+# AWS 계정 없이 예시부터: 끝나면 docs/demo/index.html을 브라우저로 엽니다
+npm run demo
+
+# 내 계정 (프로필 여러 개는 쉼표로)
+node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+```
+
+끝나면 결과 파일 경로가 출력됩니다. `out/<실행 시각>/map.html`을 브라우저로 열면 됩니다.
 
 ## 왜 만들었나요
 
@@ -34,24 +52,6 @@
 - assume과 PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS에 붙은 Role까지 연결합니다.
 - CloudTrail에서 최근 7일간 Role이 실제로 assume된 횟수를 사람·다른 계정과 AWS 서비스로 나눠 셉니다. 지난 점검과 비교해 신규 위험과 해소된 위험도 보여 줍니다.
 - 읽지 못한 곳은 숨기지 않고 "조회 실패"로 표시합니다. 정책 내용을 못 읽으면 "권한 계산 불가"를 가장 높은 위험도로 올립니다.
-
-## 빠른 시작
-
-Node.js 22 이상이 필요합니다. 내 계정을 볼 때는 AWS CLI v2와, 계정마다 로그인된 프로필이 있어야 합니다. 프로필에 줄 권한은 [필요한 권한](docs/how-it-works.ko.md#필요한-권한)에 있습니다.
-
-```sh
-git clone https://github.com/HaeDalWang/iam-lanternfish
-cd iam-lanternfish
-npm ci --ignore-scripts
-
-# AWS 계정 없이 예시부터: 끝나면 docs/demo/index.html을 브라우저로 엽니다
-npm run demo
-
-# 내 계정 (프로필 여러 개는 쉼표로)
-node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
-```
-
-끝나면 결과 파일 경로가 출력됩니다. `out/<실행 시각>/map.html`을 브라우저로 열면 됩니다.
 
 ## 결과 파일
 

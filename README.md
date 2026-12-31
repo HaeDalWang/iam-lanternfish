@@ -4,7 +4,7 @@
 
 A command-line tool that reads IAM across multiple AWS accounts and outputs a single HTML file. It installs no servers, databases, or agents. It sends only read commands to AWS.
 
-[한국어](README.ko.md) · [Live demo](https://haedalwang.github.io/iam-lanternfish/demo/) · [How it works](docs/how-it-works.md)
+[한국어](README.ko.md) · [Quick start](#quick-start) · [Live demo](https://haedalwang.github.io/iam-lanternfish/demo/) · [How it works](docs/how-it-works.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/map-dark.png">
@@ -12,6 +12,24 @@ A command-line tool that reads IAM across multiple AWS accounts and outputs a si
 </picture>
 
 The real tool computed this screen from made-up data: 2 accounts of a fictional company, acme. An external partner account (`777788889999`) can enter through the `partner-support` Role with no conditions. From there it is 2 steps to admin: assume the CDK deploy Role, then PassRole to CloudFormation.
+
+## Quick start
+
+Requires Node.js 22 or later. To read your own accounts you also need AWS CLI v2 and a signed-in profile for each account. The permissions it needs are in [Permissions](docs/how-it-works.md#permissions).
+
+```sh
+git clone https://github.com/HaeDalWang/iam-lanternfish
+cd iam-lanternfish
+npm ci --ignore-scripts
+
+# Try the demo without an AWS account, then open docs/demo/index.html in a browser
+npm run demo
+
+# Your account (comma-separated for multiple profiles)
+node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
+```
+
+The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser.
 
 ## Why I built this
 
@@ -34,24 +52,6 @@ The output has 3 views. All three share the same selection.
 - Chains assume and PassRole to show step-by-step paths to admin. It also connects cross-account paths and Roles attached to EC2, Lambda, and ECS.
 - Counts how many times each Role was actually assumed in CloudTrail over the last 7 days, split between humans/other accounts and AWS services. It also compares against the previous check to show new and resolved risks.
 - Unreadable data is never hidden; it is listed as failed to read ("조회 실패"). If policy content cannot be read, the Role is raised at the highest severity.
-
-## Quick start
-
-Requires Node.js 22 or later. To read your own accounts you also need AWS CLI v2 and a signed-in profile for each account. The permissions it needs are in [Permissions](docs/how-it-works.md#permissions).
-
-```sh
-git clone https://github.com/HaeDalWang/iam-lanternfish
-cd iam-lanternfish
-npm ci --ignore-scripts
-
-# Try the demo without an AWS account, then open docs/demo/index.html in a browser
-npm run demo
-
-# Your account (comma-separated for multiple profiles)
-node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
-```
-
-The tool prints the result paths when it finishes. Open `out/<run time>/map.html` in a browser.
 
 ## Output files
 
