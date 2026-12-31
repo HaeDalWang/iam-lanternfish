@@ -111,7 +111,7 @@ For each user or role with a risk, the tool writes commands to paste into bash o
 - If it is attached to compute or was used in the last 7 days, it is marked "In use now". If there is no such sign but some compute or CloudTrail events could not be read, it says the check is incomplete. It always says so for users, because their last use is not read. If it is the role behind the profile that ran the check, the tool warns that you cannot undo it with that profile.
 - No commands are made for service-linked roles or for roles created by IAM Identity Center (`/aws-reserved/`).
 - No commands are made if a name does not follow IAM rules (letters, digits, and `_+=,.@-`).
-- Deleting a user fails at the last command if access keys, MFA devices, SSH keys, or certificates remain. These are not read, so they are not in the commands.
+- Deleting a user fails at the last command if access keys, MFA devices, SSH keys, certificates, or service-specific credentials (Git, Bedrock API keys) remain. These are not read, so they are not in the commands.
 
 ![Commands to respond for the web-server role](img/commands-en.png)
 
