@@ -56,7 +56,7 @@ node iam-lanternfish.mjs --help
 </picture>
 
 - 정책에 적힌 글자가 아니라 와일드카드, Deny, 권한 경계까지 반영해 실제로 허용되는 작업을 계산합니다. 계산에는 오픈소스 `iam-lens`를 씁니다.
-- assume, IAM 변경, PassRole을 이어 관리자까지 가는 경로를 단계로 보여 줍니다. 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
+- assume, IAM 변경, PassRole, 이미 있는 리소스 바꾸기를 이어 관리자까지 가는 경로를 단계로 보여 줍니다. [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)에 공개된 AWS 경로 93개를 가상 계정에서 모두 찾고, 그중 37개는 "조건이 맞을 때만"으로 나옵니다([어떻게 셌는지](docs/how-it-works.ko.md#공개된-경로와-비교)). 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
 - GitHub Actions, GitLab, Terraform Cloud, EKS 같은 OIDC 신뢰 정책이 다른 조직이나 모든 파드에 열려 있는지 찾습니다. 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다.
 - S3 파일, DynamoDB 테이블, SQS 메시지, 로그를 전부 내려받을 수 있는 주체와 환경변수에 적힌 비밀값을 볼 수 있는 주체를 찾습니다. 허용된 작업으로 판정하므로 `ReadOnlyAccess`, `ViewOnlyAccess`, `s3:GetObject`만 막은 Role이 서로 다르게 나옵니다.
 - 사용자의 활성 액세스 키마다 나이와 마지막 사용일을 보여 주고, 90일이 넘은 키를 알려 줍니다. 루트 사용자의 키는 `즉시 확인`입니다.
@@ -87,10 +87,11 @@ node iam-lanternfish.mjs --help
 
 - SCP와 RCP는 반영하지 않습니다. 실제로는 막힌 권한이 가능하다고 나올 수 있습니다.
 - 버킷이나 KMS 키 같은 리소스 정책은 반영하지 않습니다. 리소스 정책에서만 허용한 접근은 빠집니다.
-- 권한 상승은 assume, IAM 변경 작업 13개와 새 사용자·Role 만들기, PassRole(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions 7종)만 찾습니다.
+- 권한 상승은 2026-12-31에 pathfinding.cloud에 있던 93개를 기준으로 찾습니다. 그 뒤에 공개됐거나 공개되지 않은 길은 놓칩니다.
+- CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북 같은 리소스는 읽지 않습니다. 이것을 바꾸거나 실행할 수 있으면 그 서비스를 신뢰하는 Role을 모두 "조건이 맞을 때만" 얻을 수 있다고 보여 줍니다. 그래서 실제로는 위험하지 않은 것도 나옵니다.
 - Deny가 적힌 정책을 떼어 내서 관리자가 되는 길은 찾지 않습니다.
 - 버킷 정책과 KMS 키 정책이 막는 다운로드도 "데이터 전체 내려받기"로 나올 수 있습니다. S3 디렉터리 버킷, RDS, Redshift 같은 다른 저장소는 보지 않습니다.
-- SSH나 EC2 Instance Connect로 서버에 접속하거나 EKS 파드에서 명령을 실행하는 경로는 빠집니다. SSM 에이전트와 ECS Exec이 켜져 있는지는 확인하지 않아 "조건이 맞을 때만"으로 나옵니다.
+- 서버에 이미 있는 SSH 키로 접속하거나 EKS 파드에서 명령을 실행하는 경로는 빠집니다. SSM 에이전트와 ECS Exec이 켜져 있는지, EC2 Instance Connect를 쓸 SSH 포트가 열려 있는지는 확인하지 않아 "조건이 맞을 때만"으로 나옵니다.
 - 루트 사용자는 액세스 키나 서명 인증서가 있는지만 알려 줍니다. 나이는 보지 않습니다.
 - Lambda와 ECS 연결은 AWS Config가 켜져 있고 그 유형을 기록하는 리전에서만 나옵니다. 아니면 "조회 실패"로 알려 줍니다.
 - EKS IRSA는 신뢰 정책에 적힌 서비스 어카운트로 보여 줍니다. 그 파드가 실제로 떠 있는지는 확인하지 않습니다.

@@ -20,12 +20,15 @@ test('돌고 있는 컴퓨트에 들어가 그 Role을 얻는 길을 찾는다',
   assert.deepEqual(hops('changes-code'), [['lambda:UpdateFunctionCode', 'function-admin', true]]) // 직접 실행하지 못하면 조건부
   assert.deepEqual(hops('changes-and-runs-code'), [['lambda:UpdateFunctionCode', 'function-admin', false]])
   assert.deepEqual(hops('enters-task'), [['ecs:ExecuteCommand', 'task-admin', true]]) // 실행 역할(pull-image)은 얻지 못한다
+  assert.deepEqual(hops('connects-by-key'), [['ec2-instance-connect:SendSSHPublicKey', 'server-admin', true]])
+  assert.deepEqual(hops('changes-user-data'), [['ec2:ModifyInstanceAttribute', 'server-admin', true]])
+  assert.deepEqual(hops('deploys'), [['codedeploy:CreateDeployment', 'server-admin', true]])
   assert.equal(map.findings.find((f) => f.id.startsWith('path-admin|') && f.principal.endsWith('/changes-and-runs-code')).evidence.ko, '1단계')
   assert.equal(map.findings.find((f) => f.id.startsWith('path-admin|') && f.principal.endsWith('/changes-code')).evidence.ko, '1단계, 조건이 맞을 때')
 })
 
 test('그 컴퓨트에 닿지 않는 권한은 길이 아니다', () => {
-  for (const name of ['sends-no-document', 'sends-elsewhere', 'changes-other-code', 'nothing']) {
+  for (const name of ['sends-no-document', 'sends-elsewhere', 'changes-other-code', 'connects-elsewhere', 'changes-other-user-data', 'redeploys', 'deploy-denied', 'makes-change-set', 'passes-web-elsewhere', 'nothing']) {
     assert.deepEqual(hops(name), [], name)
     assert.equal(group(name, 'move').how, 'no', name)
   }

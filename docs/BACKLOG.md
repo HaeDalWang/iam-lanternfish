@@ -23,24 +23,16 @@
 
 ## 할 일
 
-### [duet] 1. 공개된 권한 상승 경로를 얼마나 잡는지 재고 채우기
+### [duet] 1. 조건이 다른 PassRole 문장이 하나로 합쳐지는 오탐 고치기
 
-[pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)에는 AWS 권한 상승 경로가 93개 있다(2026-12-31). 경로마다 필요한 권한만 가진 사용자를 하나씩 만들고, 관리자 Role 하나를 쓰는 EC2·Lambda·ECS를 둔 가상 계정으로 재 봤다.
+`iam-lens`(0.1.214)의 `principalCan`은 같은 작업을 허용하는 문장 두 개의 조건 연산자가 같으면 대상과 조건 값을 각각 합친다. 그래서 어느 대상에 어느 조건이 붙었는지 사라진다.
 
-| `iam:PassRole` 대상 | 무엇이든 걸림 | 관리자가 되는 길로 나옴 |
-| --- | --- | --- |
-| 관리자 Role 하나 | 37개 | 36개 |
-| `*` | 74개 | 36개 |
+- 예: AWS 관리형 정책 `AmazonECS_FullAccess`는 모든 Role을 `ecs-tasks.amazonaws.com`에만, `ecsInstanceRole*`을 `ec2.amazonaws.com`에만 넘길 수 있다. 도구는 모든 Role을 EC2에도 넘길 수 있다고 본다. EC2가 쓰는 관리자 Role이 있으면 없는 경로가 `조건 없이` 나온다.
+- 실제 계정에서 AWS 정책 시뮬레이터와 비교해 확인했다(2026-12-31). 시뮬레이터는 `iam:PassedToService`가 `ec2.amazonaws.com`일 때 거부한다.
+- `iam:PassRole`만이 아니라 조건이 붙은 모든 작업이 해당한다. 합치기 전의 문장으로 대상과 조건을 짝지어 다시 확인하는 방법부터 살펴본다. Deny와 권한 경계는 지금처럼 반영되어야 한다.
+- `iam-lens`에 이미 고친 버전이나 이슈가 있는지 확인하고 PR에 적는다. 이슈를 새로 올리는 것은 사람이 한다.
 
-나머지는 "탐지 없음"이거나 "PassRole 무제한" 같은 다른 이유로만 나온다. 틀리게 "안전하다"고 하는 오류다.
-
-- 이 시험을 `npm run coverage`로 넣는다. 경로 ID, 필요한 권한, 역할을 넘겨받는 서비스만 옮긴 JSON을 레포에 두고 출처와 라이선스(Apache-2.0), 가져온 날짜를 적는다. 실행할 때 네트워크를 쓰지 않는다.
-- PassRole로 새로 만드는 길(47개): `RUNS`에 없는 서비스와, 같은 서비스의 다른 작업 조합을 채운다. 예: App Runner, Batch, Bedrock, SageMaker, `lambda:CreateEventSourceMapping`, `ecs:CreateService`.
-- 이미 있는 것을 바꾸는 길(24개): 지금 읽는 EC2·Lambda·ECS로 이어지는 것부터 한다. 예: `ec2:ModifyInstanceAttribute`로 사용자 데이터 바꾸기, `ecs:UpdateService`.
-- 대상이 있는지 읽지 않는 서비스(SageMaker 노트북, CloudFormation 스택 등)는 "모름"이나 "조건이 맞을 때만"으로 보여 준다. 새 읽기 권한을 늘리는 것은 PR에 이유를 적는다.
-- 넣지 않은 경로는 ID와 이유를 `docs/how-it-works.md`의 표에 적는다.
-
-끝난 기준: 93개가 모두 "잡음"이거나 이유가 적힌 "제외"다. 아무 표시 없이 빠지는 것은 0개다. `npm test`가 점수가 떨어지면 실패한다. 그 서비스를 신뢰하는 Role이 없거나, PassRole 대상이 다른 Role이면 걸리지 않는 것도 테스트한다.
+끝난 기준: `AmazonECS_FullAccess`만 가진 Role이 이름이 `ecsInstanceRole`로 시작하지 않는 EC2 Role에 이어지지 않고, `ecsInstanceRole`로 시작하는 Role과 ECS 작업 Role에는 이어진다. `npm run coverage`는 93개 그대로다.
 
 ### [duet] 2. SCP와 RCP 반영
 
@@ -92,9 +84,10 @@
 
 - 첫 그림은 경로 하나만 크게 보여 준다. 지금 그림에는 Role이 20개 넘게 있어 무엇을 봐야 하는지 알기 어렵다. 10초 안팎의 움직이는 그림도 만들어 둘 중 나은 것을 쓴다.
 - 첫 문단에 다른 점을 적는다: Deny·조건·권한 경계까지 계산, 여러 단계와 여러 계정을 이은 경로, 서버와 데이터베이스 없이 HTML 파일 하나.
-- 1번 점수와 `npm run compare` 결과를 넣는다. 2026-12-31에 실제 계정 하나에서 `--seed` 1, 2, 3으로 372건을 비교했고 다른 것은 0건이었다.
+- `npm run coverage` 점수와 `npm run compare` 결과를 넣는다. 2026-12-31에 실제 계정 하나에서 `--seed` 1, 2, 3으로 372건을 비교했고 다른 것은 0건이었다.
 - "아직 못 하는 것"에서 실제 계정으로 확인한 것을 뺀다: OIDC 신뢰 정책 판정, 권한 경계. AWS Config로 읽는 Lambda·ECS, EKS 클러스터, 서로 다른 계정 2개 이상은 아직 확인하지 못했다.
 - 다른 도구 표를 다시 조사한다. AWSHound, cloud-audit, pathbreak-audit를 넣고, 지금도 설치되는지와 마지막 업데이트를 확인한다. 각 도구의 문서에 적힌 것만 쓰고 확인한 날짜를 적는다. 깎아내리지 않는다.
+- `docs/img/map*.png` 4장에는 `관리자로 권한 상승 가능`의 예전 설명이 남아 있다. 새로 찍는다.
 - 자세한 설명은 `docs/`로 옮기고 README는 지금의 절반으로 줄인다.
 
 끝난 기준: 이 레포를 처음 보는 에이전트가 README만 읽고 무엇을 하는 도구인지, 다른 도구와 무엇이 다른지, 어떻게 돌리는지를 맞게 답한다.

@@ -2,10 +2,12 @@
 // 작업이 수백 개인 ReadOnlyAccess, ViewOnlyAccess, SecurityAudit는 이 도구의 판정과 관련된 작업만 골라 옮겼다(Sid: Excerpt).
 import { readFileSync, readdirSync } from 'node:fs'
 
-const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PARTNER = '777788889999', MONITORING = '888877776666'
+const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PATHS = '555566667777', UNTRUSTED = '666677778888', OTHER = '999900001111', PARTNER = '777788889999', MONITORING = '888877776666'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
+/** 공개된 권한 상승 경로. 출처는 이 파일 안에 있다. */
+export const { paths } = JSON.parse(readFileSync(new URL('../tools/pathfinding/paths.json', import.meta.url), 'utf8'))
 export const policyDocs = readdirSync(dir).map((f) => {
   const [, path, version] = f.match(/^(.*)\.(v\d+)\.json$/)
   const name = path.replace(/^(service-role|job-function)_/, '$1/')
@@ -141,6 +143,9 @@ export function accounts(step) {
     },
     'acme-lab': lab(),
     'acme-reach': reachLab(),
+    'acme-paths': pathsLab(PATHS),
+    'acme-untrusted': pathsLab(UNTRUSTED, { isTrusted: false, passes: '*' }),
+    'acme-other': pathsLab(OTHER, { passes: 'other-' }),
   }
 }
 
@@ -258,7 +263,8 @@ function lab() {
 /** 뚫렸을 때 어디까지 되는지의 예. 테스트에서만 읽는다: --profiles acme-reach */
 function reachLab() {
   const arn = (service, rest) => `arn:aws:${service}:${REGION}:${REACH}:${rest}`
-  const only = (name, ...inline) => ({ name, trusts: [service('glue')], last: 1, inline })
+  const role = (name) => `arn:aws:iam::${REACH}:role/${name}`
+  const only = (name, ...inline) => ({ name, trusts: [service('backup')], last: 1, inline })
   const on = (name, type) => ({ name, trusts: [service(type)], use: ['AdministratorAccess'], last: 1 })
   const mfa = { Bool: { 'aws:MultiFactorAuthPresent': 'true' } }
   return {
@@ -277,6 +283,35 @@ function reachLab() {
         only('changes-and-runs-code', allow(['lambda:UpdateFunctionCode', 'lambda:InvokeFunction'], arn('lambda', 'function:billing'))),
         only('changes-other-code', allow(['lambda:UpdateFunctionCode', 'lambda:InvokeFunction'], arn('lambda', 'function:other'))),
         only('enters-task', allow('ecs:ExecuteCommand')),
+        only('connects-by-key', allow('ec2-instance-connect:SendSSHPublicKey', arn('ec2', 'instance/*'))),
+        only('connects-elsewhere', allow('ec2-instance-connect:SendSSHPublicKey', arn('ec2', 'instance/i-0ffffffffffffffff'))),
+        only('changes-user-data', allow('ec2:ModifyInstanceAttribute', arn('ec2', 'instance/*'))),
+        only('changes-other-user-data', allow('ec2:ModifyInstanceAttribute', arn('ec2', 'instance/i-0ffffffffffffffff'))),
+        only('deploys', allow(['codedeploy:CreateDeployment', 'codedeploy:RegisterApplicationRevision'], arn('codedeploy', '*'))),
+        only('redeploys', allow('codedeploy:CreateDeployment')),
+        only('deploy-denied', allow(['codedeploy:CreateDeployment', 'codedeploy:RegisterApplicationRevision']), deny('codedeploy:CreateDeployment', 'arn:aws:codedeploy:*:*:deploymentgroup:*')),
+        // 읽지 않는 리소스를 쓰거나 서비스에 넘겨서 Role을 얻는 길
+        on('build-admin', 'codebuild'), on('stack-admin', 'cloudformation'), on('web-admin', 'tasks.apprunner'),
+        only('starts-build', allow('codebuild:StartBuild', arn('codebuild', 'project/app'))),
+        only('runs-change-set', allow(['cloudformation:CreateChangeSet', 'cloudformation:ExecuteChangeSet'])),
+        only('makes-change-set', allow('cloudformation:CreateChangeSet')),
+        // App Runner는 iam:PassedToService 값이 신뢰 정책에 적는 이름과 다르다
+        only('passes-web', allow('apprunner:CreateService'), allow('iam:PassRole', role('web-admin'), { StringEquals: { 'iam:PassedToService': 'bullet.amazonaws.com' } })),
+        only('passes-web-elsewhere', allow('apprunner:CreateService'), allow('iam:PassRole', role('web-admin'), { StringEquals: { 'iam:PassedToService': 'lambda.amazonaws.com' } })),
+        only('passes-if-mfa', allow('glue:CreateJob'), allow('glue:StartJobRun', '*', mfa), allow('iam:PassRole', role('job-admin'))),
+        only('job-deny-if-no-mfa', allow(['glue:CreateJob', 'glue:StartJobRun']), deny('glue:StartJobRun', 'arn:aws:glue:*:*:job/*', { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } }), allow('iam:PassRole', role('job-admin'))),
+        only('job-denied', allow(['glue:CreateJob', 'glue:StartJobRun']), deny('glue:StartJobRun', 'arn:aws:glue:*:*:job/*'), allow('iam:PassRole', role('job-admin'))),
+        on('job-admin', 'glue'),
+        only('creates-by-change-set', allow(['cloudformation:CreateChangeSet', 'cloudformation:ExecuteChangeSet']), allow('iam:PassRole', role('stack-admin'))),
+        // 조건부 경로(CodeBuild)가 있어도, 조건 없이 되는 길(editor로 edited를 바꾸기)이 가려지면 안 된다
+        only('edits-through', allow('sts:AssumeRole', [role('editor'), role('edited')]), allow('codebuild:StartBuild')),
+        { name: 'editor', trusts: [root(REACH)], last: 1, inline: [allow('iam:AttachRolePolicy', role('edited'))] }, { name: 'edited', trusts: [root(REACH)], last: 1 },
+        only('updates-service', allow(['ecs:RegisterTaskDefinition', 'ecs:UpdateService']), allow('iam:PassRole', role('task-admin'))),
+        only('runs-pipeline', allow(['datapipeline:CreatePipeline', 'datapipeline:PutPipelineDefinition', 'datapipeline:ActivatePipeline']), allow('iam:PassRole', role('server-admin'))),
+        on('notebook-admin', 'sagemaker'),
+        only('opens-notebook', allow(['sagemaker:CreateNotebookInstance', 'sagemaker:CreatePresignedNotebookInstanceUrl']), allow('iam:PassRole', role('notebook-admin'))),
+        on('runtime-admin', 'bedrock-agentcore'),
+        only('opens-runtime', allow(['bedrock-agentcore:CreateAgentRuntime', 'bedrock-agentcore:InvokeAgentRuntimeCommandShell']), allow('iam:PassRole', role('runtime-admin'))),
         // 다섯 묶음
         only('nothing', allow('ec2:DescribeInstances')),
         only('hides-if-mfa', allow(['cloudtrail:StopLogging', 'guardduty:DeleteDetector'], '*', mfa)),
@@ -302,6 +337,41 @@ function reachLab() {
     config: { [REGION]: {
       lambda: [{ resourceName: 'billing', configuration: { role: `arn:aws:iam::${REACH}:role/function-admin` } }],
       ecs: [{ resourceId: arn('ecs', 'task-definition/api:7'), configuration: { TaskRoleArn: `arn:aws:iam::${REACH}:role/task-admin`, ExecutionRoleArn: `arn:aws:iam::${REACH}:role/pull-image` } }],
+    } },
+    trail: {},
+  }
+}
+
+/**
+ * 공개된 권한 상승 경로마다 그 경로에 필요한 권한만 가진 사용자나 Role 하나. 이름이 경로 ID다. npm run coverage와 테스트에서 읽는다.
+ * 서비스마다 그 서비스만 신뢰하는 관리자 Role(admin-*)과 권한 없는 Role(other-*)이 있다.
+ * isTrusted가 false면 관리자 Role을 아무 경로에도 나오지 않는 서비스만 쓸 수 있다. passes는 PassRole 대상 이름의 앞부분이고 '*'면 제한이 없다.
+ */
+function pathsLab(id, { isTrusted = true, passes = 'admin-' } = {}) {
+  const services = [...new Set(paths.map((p) => p.service).filter(Boolean))].map((s) => s.replace('.amazonaws.com', ''))
+  const trusts = (s) => s === 'cognito-identity' ? trust({ Federated: 'cognito-identity.amazonaws.com' }, { StringEquals: { 'cognito-identity.amazonaws.com:aud': `${REGION}:00000000-0000-0000-0000-000000000000` } }, web) : service(s)
+  const needs = (p) => {
+    const others = p.actions.filter((a) => a !== 'iam:PassRole')
+    return [allow(others), ...(others.length < p.actions.length ? [allow('iam:PassRole', passes === '*' ? '*' : `arn:aws:iam::${id}:role/${passes}${p.service.replace('.amazonaws.com', '')}`)] : [])]
+  }
+  // 자기 자신의 Role 정책을 바꾸는 경로는 사용자가 아니라 Role이어야 한다
+  const isRole = (p) => ['iam-005', 'iam-009'].includes(p.id)
+  const role = (s) => `arn:aws:iam::${id}:role/admin-${s}`
+  const hasCompute = isTrusted && passes === 'admin-'
+  return {
+    id,
+    iam: account(id, {
+      users: paths.filter((p) => !isRole(p)).map((p) => ({ name: p.id, inline: needs(p) })),
+      roles: [
+        ...paths.filter(isRole).map((p) => ({ name: p.id, trusts: [service('backup')], last: 1, inline: needs(p) })),
+        ...services.flatMap((s) => [{ name: `admin-${s}`, trusts: [isTrusted ? trusts(s) : service('backup')], use: ['AdministratorAccess'], last: 1 }, { name: `other-${s}`, trusts: [trusts(s)], last: 1 }]),
+        { name: 'admin-assumable', trusts: [isTrusted ? root(id) : service('backup')], use: ['AdministratorAccess'], last: 1 },
+      ],
+    }),
+    ec2: { [REGION]: hasCompute ? [{ id: 'i-0a1b2c3d4e5f63000', n: 'app-1', s: 'running', p: `arn:aws:iam::${id}:instance-profile/admin-ec2` }] : [] },
+    config: { [REGION]: {
+      lambda: hasCompute ? [{ resourceName: 'app', configuration: { role: role('lambda') } }] : [],
+      ecs: hasCompute ? [{ resourceId: `arn:aws:ecs:${REGION}:${id}:task-definition/app:1`, configuration: { TaskRoleArn: role('ecs-tasks') } }] : [],
     } },
     trail: {},
   }

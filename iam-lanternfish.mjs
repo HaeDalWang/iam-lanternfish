@@ -351,6 +351,13 @@ for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes(
   }
   hops.push(...best.values())
 }
+// 읽지 않는 리소스(CodeBuild 프로젝트, SageMaker 노트북 등)는 어떤 Role을 쓰는지 모른다. 그 서비스를 신뢰하는 Role이면 쓸 수도 있다고 본다.
+const linked = new Set(hops.map((h) => `${h.from} ${h.to}`))
+for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes('admin')))
+  for (const r of principals.filter((r) => r.type === 'role' && r.account === p.account && r !== p && !linked.has(`${p.arn} ${r.arn}`))) {
+    const way = perms.get(p.arn).reuse(r)
+    if (way) hops.push({ how: 'reuse', ...way, from: p.arn, to: r.arn, conditional: true })
+  }
 
 // ---------- 대상이 좁아도 관리자가 되는 길 ----------
 const templatesOf = new Map(await Promise.all(ESCALATE.map(async (a) => [a, (await details(a))?.templates ?? ['*']])))
@@ -504,9 +511,10 @@ function pathToAdmin(start, orConditional = true) {
 }
 
 // 넘어간 Role 하나로 다른 하나를 바꾸는 길. 관리자까지 이어진 경로로는 나오지 않는다.
-for (const p of undecided().filter((p) => !pathToAdmin(p.arn))) {
+for (const p of undecided()) {
   const [edit, isConditional] = [false, true].map((c) => [editWithin(p, c), c]).find(([e]) => e) ?? []
-  if (edit) raise(p, editText(p, edit), isConditional)
+  // 조건이 맞을 때만 가는 경로가 있다고 조건 없이 되는 길을 가리면 안 된다
+  if (edit && !pathToAdmin(p.arn, isConditional)) raise(p, editText(p, edit), isConditional)
 }
 
 /** 다른 권한을 얻는 길: 가장 센 것부터 */
@@ -612,7 +620,7 @@ for (const p of principals) {
   commands[p.arn] = { ...made, inUse: used.length ? joined(used, ', ') : undefined, isUseUnknown: isUseUnknown || undefined, isSelf: isSelf || undefined }
 }
 
-const limits = ['scp', 'resource-policy', 'unconditional', 'paths', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
+const limits = ['scp', 'resource-policy', 'unconditional', 'paths', 'reuse', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
 const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })

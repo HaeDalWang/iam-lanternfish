@@ -39,11 +39,28 @@ flowchart LR
 EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이 이어지는 연결을 찾습니다.
 
 - **assume**: 신뢰 정책과 호출하는 쪽 권한이 둘 다 허용할 때만 연결합니다.
-- **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인하며, 서비스 7종(CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions)을 대상으로 합니다.
+- **PassRole**: 호출하는 쪽이 그 Role을 `iam:PassRole`할 수 있고, Role의 신뢰 정책이 그 서비스를 허용하고, 서비스를 실행하는 작업(예: CloudFormation이면 `cloudformation:CreateStack`)도 허용될 때만 연결합니다. `iam:PassedToService` 조건도 확인합니다. 서비스 19종에 필요한 작업은 `routes.mjs`에 있습니다. 도구가 조회하지 않는 리소스(Batch 작업 대기열, ECS 작업 정의, 다른 Role 등)가 이미 있어야 하거나 필요한 작업에 조건이 붙어 있으면 "조건이 맞을 때만"으로 표시합니다. 단, ECS 클러스터는 있다고 봅니다.
 - **IAM 변경**: 다른 Role의 신뢰 정책을 바꾸거나(`iam:UpdateAssumeRolePolicy`) 다른 사용자의 액세스 키·비밀번호를 만들 수 있으면(`iam:CreateAccessKey`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`) 그 주체로 넘어갈 수 있다고 봅니다. 비밀번호가 이미 있는지는 읽지 않으므로 비밀번호 쪽은 "조건이 맞을 때만"으로 표시합니다.
-- **돌고 있는 컴퓨트**: EC2에 SSM으로 들어가거나(`ssm:SendCommand`, `ssm:StartSession`), Lambda 코드를 바꾸거나(`lambda:UpdateFunctionCode`), ECS 컨테이너에서 명령을 실행하면(`ecs:ExecuteCommand`) 그 컴퓨트의 Role을 얻습니다. 실제로 읽은 컴퓨트만 연결합니다. SSM 에이전트와 ECS Exec이 켜져 있는지는 읽지 않으므로 "조건이 맞을 때만"입니다. Lambda는 바꾼 함수를 직접 실행할 수도 있을 때(`lambda:InvokeFunction`)만 조건 없는 길로 봅니다.
+- **돌고 있는 컴퓨트**: EC2에 SSM(`ssm:SendCommand`, `ssm:StartSession`)이나 EC2 Instance Connect(`ec2-instance-connect:SendSSHPublicKey`)로 들어가거나, 다음에 켜질 때 실행되는 사용자 데이터를 바꾸거나(`ec2:ModifyInstanceAttribute`), CodeDeploy로 배포하거나(`codedeploy:CreateDeployment`와 `RegisterApplicationRevision`), Lambda 코드를 바꾸거나(`lambda:UpdateFunctionCode`), ECS 컨테이너에서 명령을 실행하면(`ecs:ExecuteCommand`) 그 컴퓨트의 Role을 얻습니다. 실제로 읽은 컴퓨트만 연결합니다. SSM 에이전트와 ECS Exec이 켜져 있는지, SSH 포트가 열려 있는지, 인스턴스가 중지됐다가 다시 시작되는지, CodeDeploy가 어느 서버에 배포하는지는 읽지 않으므로 "조건이 맞을 때만"입니다. Lambda는 바꾼 함수를 직접 실행하거나(`lambda:InvokeFunction`) 다른 계정이 실행하게 허용할 수도 있을 때(`lambda:AddPermission`)만 조건 없는 길로 봅니다.
+- **조회하지 않는 리소스**: 이미 있는 CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북, Step Functions 상태 머신, App Runner 서비스, Glue 개발 엔드포인트, Batch 작업, EC2 시작 템플릿, Bedrock AgentCore 리소스를 바꾸거나 실행하면 PassRole 없이도 그 Role을 얻습니다. 각각 어떤 Role을 쓰는지는 읽지 않으므로, 그 서비스를 신뢰하는 같은 계정의 Role을 모두 "조건이 맞을 때만"으로 연결합니다.
 - **자신을 관리자로 바꾸기**: 자기 자신이나 위 연결로 넘어갈 수 있는 사용자·Role의 정책을 바꿀 수 있으면 관리자가 될 수 있다고 봅니다. 새 사용자·Role을 만들고 정책을 붙일 수 있을 때도 같습니다.
 - **관리자까지의 경로**: 위 연결을 따라 관리자 권한이 있는 Role까지 가장 짧은 길을 찾습니다(BFS). 조건 없는 길을 먼저 찾고, 없으면 조건이 붙은 길을 "조건이 맞을 때만"으로 표시합니다.
+
+### 공개된 경로와 비교
+
+`npm run coverage`는 [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)에 있는 AWS 경로 93개 가운데 몇 개를 찾는지 셉니다. 경로마다 필요한 권한만 가진 사용자나 Role을 하나씩, 서비스마다 관리자 Role을 하나씩 둔 가상 계정으로 실제 도구를 돌립니다. 네트워크는 쓰지 않습니다. 점수가 떨어지면 `npm test`가 실패합니다.
+
+| 결과 | 경로 | 뜻 |
+| --- | --- | --- |
+| 조건 없이 찾음 | 56개 | 적힌 권한이면 된다고 봄. ECS 클러스터가 있는지, 대상 사용자에게 비밀번호가 이미 있는지는 따지지 않음 |
+| 조건이 맞을 때만 | 37개 | 도구가 조회하지 않는 리소스나 설정도 맞아야 함. 예: 어떤 CodeBuild 프로젝트가 그 관리자 Role을 쓰고 있어야 함 |
+| 제외 | 0개 | |
+| 놓침 | 0개 | |
+
+- 이 점수는 93개만 잰 것입니다. 관리자가 되는 모든 길을 찾는다는 뜻이 아닙니다.
+- 경로 ID, 필요한 권한, 서비스만 `tools/pathfinding/paths.json`에 옮겼습니다(Apache-2.0, 2026-12-31에 가져옴).
+- 두 경로는 출처와 AWS 문서가 달라서 AWS 문서를 따랐습니다. `batch-001`의 Role은 `batch.amazonaws.com`이 아니라 `ecs-tasks.amazonaws.com`을([AWS Batch](https://docs.aws.amazon.com/service-authorization/latest/reference/list_batch.html)), `gamelift-001`의 Role은 `ec2.amazonaws.com`이 아니라 `gamelift.amazonaws.com`을([GameLift Servers](https://docs.aws.amazon.com/gameliftservers/latest/developerguide/setting-up-role.html)) 신뢰해야 합니다.
+- `cloudformation-003`과 `cloudformation-004`는 StackSet에 넘기는 관리 Role을 봅니다. 그 Role이 어떤 실행 Role로 들어가는지는 assume 연결로 찾습니다.
 
 ## 4. 위험도 판정
 
@@ -181,10 +198,12 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 | `commands.mjs` | 조치 명령을 글자로 만들기 |
 | `exposure.mjs` | 권한이 뚫렸을 때 무엇이 새어 나가는지 판정 |
 | `store.mjs` | `iam-lens`가 읽을 수 있게 IAM 데이터를 저장 |
+| `routes.mjs` | 어떤 작업으로 AWS 서비스의 Role을 얻는지 |
 | `trust.mjs` | OIDC 신뢰 정책 판정 |
 | `text.json`, `text.mjs` | 화면·터미널·결과 파일의 모든 문구(한국어·영어). 한쪽이 빠지면 테스트가 실패합니다. |
 | `view.html` | 화면 틀. 여기에 데이터를 넣어 `map.html`을 만듭니다. |
 | `demo/` | 가상 회사 데이터와 가짜 `aws` CLI |
 | `demo/install-check.mjs` | npm으로 설치한 것처럼 빈 폴더에 넣고 끝까지 도는지 확인 (`npm run test:install`) |
 | `tools/compare.mjs` | 권한 계산을 AWS 정책 시뮬레이터와 비교 (`npm run compare`). 설치되는 도구에는 들어가지 않습니다. |
+| `tools/coverage.mjs`, `tools/pathfinding/` | 공개된 경로를 얼마나 찾는지 셈 (`npm run coverage`). 경로 목록과 그 라이선스 |
 | `test/` | 가상 회사로 실제 도구를 돌려 결과를 확인 |

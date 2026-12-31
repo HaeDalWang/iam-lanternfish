@@ -1,6 +1,7 @@
 // 사용자·Role 하나가 무엇을 할 수 있는지 계산한다. iam-lens의 결과를 "어떤 작업을 어디에, 어떤 조건으로"로 정리한다.
 import { iamActionDetails, iamActionsForService, iamResourceTypeDetails, iamServiceKeys } from '@actsecurity/iam-data'
 import { principalCan } from '@actsecurity/iam-lens'
+import { PASSED_AS, REUSES, RUNS, trustsService } from './routes.mjs'
 
 export const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
 /** 빈 Condition({} 또는 {"StringEquals": {}})은 조건이 없는 것과 같다 */
@@ -69,23 +70,13 @@ const total = [...allActions.values()].reduce((a, b) => a + b)
 export const ESCALATE = ['iam:AttachRolePolicy', 'iam:AttachUserPolicy', 'iam:AttachGroupPolicy', 'iam:PutRolePolicy', 'iam:PutUserPolicy', 'iam:PutGroupPolicy',
   'iam:CreatePolicyVersion', 'iam:SetDefaultPolicyVersion', 'iam:UpdateAssumeRolePolicy', 'iam:AddUserToGroup',
   'iam:CreateAccessKey', 'iam:CreateLoginProfile', 'iam:UpdateLoginProfile']
-// 역할을 넘겨받아 실행해 주는 서비스와, 그때 필요한 작업
-// ponytail: 대표적인 7개만. 전체 목록은 pathfinding.cloud, 놓친 경로가 나오면 추가
-const RUNS = {
-  'cloudformation.amazonaws.com': ['cloudformation:CreateStack'],
-  'lambda.amazonaws.com': ['lambda:CreateFunction', 'lambda:InvokeFunction'],
-  'ec2.amazonaws.com': ['ec2:RunInstances'],
-  'ecs-tasks.amazonaws.com': ['ecs:RegisterTaskDefinition', 'ecs:RunTask'],
-  'codebuild.amazonaws.com': ['codebuild:CreateProject', 'codebuild:StartBuild'],
-  'glue.amazonaws.com': ['glue:CreateJob', 'glue:StartJobRun'],
-  'states.amazonaws.com': ['states:CreateStateMachine', 'states:StartExecution'],
-}
 /** iam:PassedToService 조건이 이 서비스를 허용하는가: 'yes' | 'cond'(다른 조건이 더 있음) | null */
 function passedTo(condition, service) {
+  const names = [service, ...list(PASSED_AS[service])]
   let rest = false
   for (const [op, keys] of Object.entries(condition ?? {})) for (const [key, want] of Object.entries(keys)) {
     if (key.toLowerCase() === 'iam:passedtoservice' && /^(ForAnyValue:)?String(Equals|Like)(IfExists|IgnoreCase)?$/i.test(op)) {
-      if (!list(want).some((w) => overlap(w, service))) return null
+      if (!list(want).some((w) => names.some((n) => overlap(w, n)))) return null
     } else rest = true
   }
   return rest ? 'cond' : 'yes'
@@ -158,11 +149,28 @@ export async function permissions(client, arn) {
     if (against.some((x) => x.on === true && !conditionOf(x.s))) return null
     return hit.map(({ c, on }) => c.condition ?? (on === 'cond' || against.length ? UNSURE : undefined))
   }
-  const pass = Object.entries(RUNS).flatMap(([service, needs]) => needs.every((a) => allows(a)) ? [service] : [])
-  const passTo = (role) => pass.filter((service) => role.trusts.some((t) => t.kind === 'Service' && t.who === service))
-    .map((service) => ({ service, conditions: allows('iam:PassRole', role.arn)?.map((c) => passedTo(c, service)) }))
-    .filter((x) => x.conditions?.some(Boolean))
-    .map((x) => ({ service: x.service, conditional: !x.conditions.includes('yes') }))
+  /** 대상을 정하지 않고 이 작업이 되는가: true | 'cond' | false. 모든 대상을 막는 Deny는 allows(action)에 나오지 않아 따로 본다. */
+  const does = async (action) => {
+    const conditions = allows(action)
+    const d = await details(action)
+    const against = conditions ? list(deniesOf[action]).map(([, s]) => s).filter((s) => whole(d, s, true).length === (d?.templates.length || 1)) : []
+    if (!conditions || against.some((s) => !conditionOf(s))) return false
+    return against.length || conditions.every(Boolean) ? 'cond' : true
+  }
+  /** 이 작업들을 다 할 수 있는 묶음만 남긴다. 조건이 붙어야 되는 작업이 하나라도 있으면 조건부다. */
+  const doableOf = async (table) => (await Promise.all(table.map(async (row) => ({ ...row, each: await Promise.all(row.needs.map(does)) }))))
+    .filter((row) => row.each.every(Boolean)).map(({ each, ...row }) => ({ ...row, conditional: !!row.isUnsure || each.includes('cond') }))
+  const runs = await doableOf(RUNS), reuses = await doableOf(REUSES)
+  /** 이 Role을 넘겨서 실행할 수 있는 서비스: [{ service, conditional }] */
+  const passTo = (role) => {
+    const mine = runs.filter((r) => trustsService(role, r.service))
+    const conditions = mine.length ? list(allows('iam:PassRole', role.arn)) : []
+    return [...new Set(mine.map((r) => r.service))].map((service) => ({ service, how: conditions.map((c) => passedTo(c, service)) }))
+      .filter((x) => x.how.some(Boolean))
+      .map(({ service, how }) => ({ service, conditional: !how.includes('yes') || mine.every((r) => r.service !== service || r.conditional) }))
+  }
+  /** 이미 있는 리소스가 이 Role을 쓰고 있으면 얻을 수 있는 길: { service, action } | undefined */
+  const reuse = (role) => reuses.filter((r) => trustsService(role, r.service)).map((r) => ({ service: r.service, action: r.needs.at(-1) }))[0]
   const can = [...groups.values()].map(({ condition, ...c }) => ({ ...c }))
   for (const c of can) if (c.actions.length === allActions.get(`${c.service}|${c.level}`)) c.actions = ['*']
   const broad = anywhere.size > total * 0.9
@@ -172,5 +180,5 @@ export async function permissions(client, arn) {
   const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
   const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
     ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
-  return { can, passTo, allows, scopes, anywhere, maybe, partly, broad, admin, ifCondition, denies }
+  return { can, passTo, reuse, allows, scopes, anywhere, maybe, partly, broad, admin, ifCondition, denies }
 }

@@ -71,7 +71,7 @@ const name=(arn)=>{const p=byArn[arn];return !p?arn:seen[p.account+cut(p.name)]>
 const LEVELS={'Permissions management, Write':'permissions',Write:'write',Read:'read',List:'list','Tagging, Write':'tag',Unknown:'unknown'}
 const level=(l)=>LEVELS[l]?t('level.'+LEVELS[l]):l
 const RANKS=[0,1,2,3],rankName=(i)=>t('rank.'+i),SEV={high:0,medium:1,low:2}
-const SVC={'cloudformation.amazonaws.com':'CloudFormation','codebuild.amazonaws.com':'CodeBuild','glue.amazonaws.com':'Glue','states.amazonaws.com':'Step Functions','ec2.amazonaws.com':'EC2','lambda.amazonaws.com':'Lambda','ecs-tasks.amazonaws.com':'ECS','pods.eks.amazonaws.com':'EKS Pod Identity'}
+const SVC={'cloudformation.amazonaws.com':'CloudFormation','codebuild.amazonaws.com':'CodeBuild','glue.amazonaws.com':'Glue','states.amazonaws.com':'Step Functions','ec2.amazonaws.com':'EC2','lambda.amazonaws.com':'Lambda','ecs-tasks.amazonaws.com':'ECS','tasks.apprunner.amazonaws.com':'App Runner','bedrock-agentcore.amazonaws.com':'Bedrock AgentCore','sagemaker.amazonaws.com':'SageMaker','pods.eks.amazonaws.com':'EKS Pod Identity'}
 const idpName=(who)=>who.split('/').slice(1).join('/')||who
 const svc=(s)=>SVC[s]??s.replace('.amazonaws.com','')
 const of={};for(const f of D.findings)(of[f.principal]??=[]).push(f)
@@ -91,7 +91,7 @@ const computeShort=(c)=>computeName(c).replace(/ \(i-\w+\)$/,'')
 const RED=['key-root','policy-unread','power-admin','power-escalate','power-raise','power-broad','path-admin']
 const HOT=[...RED,'power-admin-cond','trust-anyone','trust-external','trust-github','trust-oidc','trust-eks']
 const ADMIN=['power-admin','power-raise','power-escalate','power-admin-cond']
-const via=(h)=>h.how==='assume'?'assume':h.how==='iam'?h.action:h.how==='compute'?t('take',{action:h.action,compute:entries.get(h.compute).label()}):t('pass-to',{service:svc(h.service)})
+const via=(h)=>h.how==='assume'?'assume':h.how==='iam'?h.action:h.how==='compute'?t('take',{action:h.action,compute:entries.get(h.compute).label()}):h.how==='reuse'?t('reuse',{action:h.action}):t('pass-to',{service:svc(h.service)})
 const chip=(f)=>el('span',`c s${RED.includes(f.rule)?0:SEV[f.severity]}`,tag(f))
 const chips=(arn,rules)=>rules.map(r=>has(arn,r)).filter(Boolean).map(chip)
 
@@ -342,6 +342,7 @@ function detail(side,p){
   fold(t('link.iam'),D.hops.filter(h=>h.how==='iam'&&h.from===p.arn).map(h=>h.to))
   fold(t('link.compute'),D.hops.filter(h=>h.how==='compute'&&h.from===p.arn).map(h=>h.to))
   fold(t('link.pass'),D.hops.filter(h=>h.how==='pass'&&h.from===p.arn).map(h=>h.to))
+  fold(t('link.reuse'),D.hops.filter(h=>h.how==='reuse'&&h.from===p.arn).map(h=>h.to))
   if(p.trusts.length)side.append(el('details','',null,el('summary','',`${t('trust')} (${p.trusts.length})`),p.trusts.map(s=>el('div','why',s.who,s.condition&&el('div','dim',t('condition',{json:JSON.stringify(s.condition)}))))))
   side.append(el('details','',null,el('summary','',`${t('policies')} (${p.policies.length})`),p.policies.map(x=>el('div','why',x.inline?t('inline',x):x.name))))
 }
