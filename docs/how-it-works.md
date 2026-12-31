@@ -28,6 +28,8 @@ For each account, the tool sends only read-only AWS CLI commands to collect the 
 
 The tool calculates actually allowed actions rather than relying on strings written in policies. For each user and role, it uses open-source `iam-lens` to combine attached policies, group policies, wildcards, `Deny`, and permissions boundaries.
 
+**No target restriction** does not only mean `Resource: *`. An ARN that covers every resource of that type in the account or in one region (for example `arn:aws:iam::111122223333:role/*`) counts the same. So does a `NotResource` that does not exclude the whole type.
+
 Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). SCPs, RCPs, and resource policies such as bucket or KMS key policies are not included.
 
 ## 3. Find connections
@@ -36,6 +38,8 @@ The tool finds connections where permissions carry over, including roles attache
 
 - **assume**: Connects only when both the trust policy and the caller's permissions allow it.
 - **PassRole**: Connects only when the caller can `iam:PassRole` that role, the role's trust policy allows that service, and the action to run the service (for example, `cloudformation:CreateStack` for CloudFormation) is also allowed. It checks the `iam:PassedToService` condition and targets 7 services (CloudFormation, Lambda, EC2, ECS, CodeBuild, Glue, Step Functions).
+- **IAM changes**: A principal that can change another role's trust policy (`iam:UpdateAssumeRolePolicy`) or create another user's access key or password (`iam:CreateAccessKey`, `iam:CreateLoginProfile`, `iam:UpdateLoginProfile`) can become that principal. The tool does not read whether a password already exists, so password changes are marked "only when conditions match".
+- **Making itself admin**: A principal that can change the policies of itself, or of a user or role it can move to through the connections above, can become admin. So can one that can create a new user or role and attach a policy to it.
 - **Paths to admin**: Follows the connections above to find the shortest path to a role with admin permissions (BFS). It looks for an unconditional path first. If none exists, it marks a conditional path as "only when conditions match".
 
 ## 4. Rate risk
@@ -46,7 +50,7 @@ Admin-level permissions are raised to `Check immediately` if they can be reached
 
 | Risk level | Criteria |
 | --- | --- |
-| Check immediately | Has admin-level permissions (admin, nearly all permissions, unrestricted IAM policy changes, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>GitHub Actions trust policy has no repository restriction (`sub`)<br>Policy contents cannot be read |
+| Check immediately | Has admin-level permissions (admin, admin when conditions match, nearly all permissions, unrestricted IAM policy changes, can make itself admin, unrestricted PassRole) or a path to admin, and is attached to compute or assumable externally without conditions<br>Trust policy `Principal` is `*` with no conditions (`Review recommended` if conditions exist)<br>GitHub Actions trust policy has no repository restriction (`sub`)<br>Policy contents cannot be read |
 | Review recommended | Has the admin-level permissions or path above, without compute or external connections<br>Reads secrets or SSM parameters without target restrictions<br>Assumable by an external account without conditions |
 | Review later | Assumable by an external account with conditions (`Review recommended` if it has admin-level permissions)<br>Assumable by 5 or more principals (`Review recommended` if it has admin-level permissions)<br>Unused for more than 90 days (from IAM `RoleLastUsed`) |
 | No findings | Does not match the criteria above (does not mean it is safe) |
@@ -58,9 +62,10 @@ Each risk item gets a unique ID (criterion + user/role + evidence) to compare wi
 ## Safeguards against errors
 
 - **Unreadable policies are raised to `Check immediately`**: They are not treated as having no permissions. This was added after a role deleted mid-read once came back as "no risk".
-- **Empty conditions (`"Condition": {}`) are treated the same as no conditions**: This was fixed after an empty condition was once misclassified as "conditional". Both cases above have automated tests.
+- **Conditional admin is shown too**: `Action: *` with an MFA or region condition is reported as "admin when conditions match". It is not hidden under "no findings".
+- **Empty conditions (`"Condition": {}`) are treated the same as no conditions**: This was fixed after an empty condition was once misclassified as "conditional". Unreadable policies and empty conditions both have automated tests.
 - **The tool stops without output if it cannot read back every stored account**: A missing account hides cross-account paths. This happened on Linux when the output path contained uppercase letters, and is fixed.
-- **Verified with AWS Policy Simulator**: In a comparison of 2,052 cases in a single real account, 0 cases were reported as not allowed when actually allowed. The 11 cases reported as allowed when actually not allowed were fixed by filtering out invalid resource-action combinations. In a later sample of 479 cases, 1 was reported as allowed when it was not. Conditional permissions are excluded from this comparison and shown as "only when conditions match".
+- **Verified with AWS Policy Simulator**: In a comparison of 2,052 cases in a single real account, 0 cases were reported as not allowed when actually allowed. The 11 cases reported as allowed when actually not allowed were fixed by filtering out invalid resource-action combinations. In a later sample of 479 cases, 1 was reported as allowed when it was not. Conditional permissions are excluded from this comparison and shown as "only when conditions match". These numbers measure permission calculation, not risk ratings.
 
 ## Permissions
 

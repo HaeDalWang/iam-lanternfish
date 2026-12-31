@@ -5,8 +5,8 @@ import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-export function run(out, env = {}) {
-  const stdout = execFileSync(process.execPath, [join(here, '../iam-lanternfish.mjs'), '--profiles', 'acme-prod,acme-shared', '--regions', 'ap-northeast-2', '--out', out],
+export function run(out, env = {}, profiles = 'acme-prod,acme-shared') {
+  const stdout = execFileSync(process.execPath, [join(here, '../iam-lanternfish.mjs'), '--profiles', profiles, '--regions', 'ap-northeast-2', '--out', out],
     { env: { ...process.env, ...env, PATH: join(here, 'bin') + delimiter + process.env.PATH }, encoding: 'utf8' })
   const dir = join(out, readdirSync(out).sort().at(-1))
   return { dir, stdout, ...JSON.parse(readFileSync(join(dir, 'findings.json'), 'utf8')) }

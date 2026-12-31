@@ -15,32 +15,6 @@
 
 ## 할 일
 
-### [duet] 1. 관리자가 될 수 있는데 "탐지 없음"으로 나오는 것 고치기
-
-틀리게 "안전하다"고 하는 오류라 가장 먼저 한다. 가상 회사에 아래 권한만 가진 Role을 넣고 돌리면 지금은 아무것도 걸리지 않는다.
-
-| 권한 | 대상 |
-| --- | --- |
-| `iam:AttachRolePolicy`, `iam:PutRolePolicy` | `arn:aws:iam::111122223333:role/*` |
-| `iam:PutRolePolicy` | 자기 자신의 ARN |
-| `iam:CreateLoginProfile`, `iam:UpdateLoginProfile` | `*` |
-| `iam:AttachGroupPolicy`, `iam:PutGroupPolicy` | `*` |
-| `iam:SetDefaultPolicyVersion` | `*` |
-| `iam:PassRole`, `lambda:CreateFunction`, `lambda:InvokeFunction` | `NotResource`로 버킷 하나만 제외 |
-| `secretsmanager:GetSecretValue` | `arn:aws:secretsmanager:*:*:secret:*` |
-
-원인은 `permissions()`와 `ESCALATE`에 있다.
-
-- `Resource`가 정확히 `*`일 때만 센다. 그 계정의 같은 종류 리소스를 전부 가리키는 ARN도 `*`와 같게 본다.
-- `NotResource`를 화면용 글자로 바꿔 버려서 뒤의 경로 계산에 쓰이지 않는다. 제외 목록에 완전히 덮이지 않는 대상은 허용된 것으로 계산한다.
-- IAM을 바꾸는 작업이 8개뿐이다. [pathfinding.cloud](https://pathfinding.cloud)와 비교해 채우고, 넣지 않은 작업은 이유를 PR에 적는다.
-- 대상이 좁아도 자기 자신이나 자기가 assume할 수 있는 Role의 정책을 바꿀 수 있으면 관리자가 될 수 있다.
-- `Action: *`에 조건(MFA, 리전)이 붙은 Role은 관리자 표시가 아예 없다. "조건이 맞을 때 관리자"로 보여 준다.
-
-README의 "못 한다고 틀린 경우 0건"은 권한 계산만 잰 수치다. 위험 판정을 잰 것이 아니라고 그 문단에 적는다.
-
-끝난 기준: 위 표의 Role이 모두 걸린다. 자기 자신과 이어지지 않는 Role 하나만 바꿀 수 있는 Role, 시크릿 하나만 읽는 Role은 걸리지 않는다. 테스트가 둘 다 확인한다.
-
 ### [duet] 2. EKS와 OIDC 신뢰 정책
 
 - **EKS IRSA**: Federated가 `oidc.eks.*`인 신뢰 정책에 `sub` 조건이 없거나 `system:serviceaccount:*`처럼 모든 네임스페이스를 가리키면 "클러스터의 모든 파드가 assume 가능"으로 올린다. 지금은 걸리지 않는다.

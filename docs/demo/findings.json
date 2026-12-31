@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T02:07:45.533Z",
+ "generatedAt": "2026-12-31T05:43:53.123Z",
  "accounts": [
   {
    "id": "444455556666",
@@ -23,12 +23,12 @@
  "limits": [
   "SCP·RCP는 반영하지 않음: 실제로는 막힌 권한이 가능하다고 나올 수 있음",
   "버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐",
-  "시크릿·IAM 변경·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈",
-  "관리자까지의 경로는 assume과 PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐",
+  "시크릿·PassRole 표시는 대상 제한과 조건이 없는 권한만 셈",
+  "관리자까지의 경로는 assume, IAM 변경, PassRole(서비스 7종)만 따짐: 서버에 접속하거나 기존 Lambda 코드를 바꾸는 길은 빠짐",
   "최근 assume 횟수는 읽은 리전의 7일치 CloudTrail 기록만 셈"
  ],
  "changes": {
-  "since": "2026-12-31T020719",
+  "since": "2026-12-31T054345",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -47,10 +47,10 @@
   ]
  },
  "counts": {
-  "principals": 22,
+  "principals": 24,
   "compute": 9,
   "high": 8,
-  "all": 24
+  "all": 26
  },
  "findings": [
   {
@@ -122,7 +122,7 @@
    "rule": "many-callers",
    "principal": "arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2",
    "text": "5개 이상 주체가 assume 가능",
-   "evidence": "7개"
+   "evidence": "8개"
   },
   {
    "id": "path-admin|arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2|",
@@ -131,6 +131,14 @@
    "principal": "arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2",
    "text": "관리자로 권한 상승 가능",
    "evidence": "1단계"
+  },
+  {
+   "id": "power-admin-cond|arn:aws:iam::111122223333:role/break-glass|",
+   "severity": "중간",
+   "rule": "power-admin-cond",
+   "principal": "arn:aws:iam::111122223333:role/break-glass",
+   "text": "조건이 맞을 때 관리자",
+   "evidence": "조건: aws:MultiFactorAuthPresent"
   },
   {
    "id": "power-admin|arn:aws:iam::111122223333:role/cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2|",
@@ -159,6 +167,14 @@
    "rule": "power-admin",
    "principal": "arn:aws:iam::444455556666:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_Admin_0123456789abcdef",
    "text": "계정 전체 관리자 권한"
+  },
+  {
+   "id": "power-raise|arn:aws:iam::111122223333:role/customer-onboarding|",
+   "severity": "중간",
+   "rule": "power-raise",
+   "principal": "arn:aws:iam::111122223333:role/customer-onboarding",
+   "text": "자신을 관리자로 바꿀 수 있음",
+   "evidence": "iam:CreateRole: 새로 만들어 관리자 정책을 붙임"
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/order-events-lambda|",

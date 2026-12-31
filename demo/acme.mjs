@@ -1,7 +1,7 @@
 // 가상 회사 "acme". 계정 번호와 이름은 모두 지어냈다. 관리형 정책 문서만 AWS가 공개한 실제 내용이다.
 import { readFileSync, readdirSync } from 'node:fs'
 
-const PROD = '111122223333', SHARED = '444455556666', PARTNER = '777788889999', MONITORING = '888877776666'
+const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', PARTNER = '777788889999', MONITORING = '888877776666'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
@@ -16,16 +16,19 @@ const allow = (Action, Resource = '*', Condition) => ({ Effect: 'Allow', Action,
 const trust = (Principal, Condition, Action = 'sts:AssumeRole') => ({ Effect: 'Allow', Principal, Action, ...(Condition && { Condition }) })
 const service = (name) => trust({ Service: `${name}.amazonaws.com` })
 const root = (id) => trust({ AWS: `arn:aws:iam::${id}:root` })
+const allBut = (Action, ...NotResource) => ({ Effect: 'Allow', Action, NotResource })
+const deny = (Action, Resource = '*', Condition) => ({ ...allow(Action, Resource, Condition), Effect: 'Deny' })
 const managed = (names) => names.map((n) => ({ PolicyName: n.split('/').at(-1), PolicyArn: `arn:aws:iam::aws:policy/${n}` }))
 
-function account(id, { users = [], groups = [], roles = [] }) {
-  const role = ({ name, path = '/', trusts, use = [], inline, last, created = 400 }) => {
+function account(id, { users = [], groups = [], roles = [], policies = [] }) {
+  const own = (names) => names.map((n) => ({ PolicyName: n, PolicyArn: `arn:aws:iam::${id}:policy/${n}` })) // 고객 관리형 정책
+  const role = ({ name, path = '/', trusts, use = [], useOwn = [], boundary, inline, last, created = 400 }) => {
     const Arn = `arn:aws:iam::${id}:role${path}${name}`
     return {
       Path: path, RoleName: name, RoleId: `AROA${name}`, Arn, CreateDate: ago(created), AssumeRolePolicyDocument: doc(...trusts),
       InstanceProfileList: trusts.some((t) => t.Principal.Service === 'ec2.amazonaws.com') ? [{ Arn: `arn:aws:iam::${id}:instance-profile/${name}` }] : [],
       RolePolicyList: inline ? [{ PolicyName: `${name}-policy`, PolicyDocument: doc(...inline) }] : [],
-      AttachedManagedPolicies: managed(use), Tags: [], RoleLastUsed: last == null ? {} : { LastUsedDate: ago(last), Region: REGION },
+      AttachedManagedPolicies: [...managed(use), ...own(useOwn)], Tags: [], ...(boundary && { PermissionsBoundary: { PermissionsBoundaryType: 'Policy', PermissionsBoundaryArn: `arn:aws:iam::${id}:policy/${boundary}` } }), RoleLastUsed: last == null ? {} : { LastUsedDate: ago(last), Region: REGION },
     }
   }
   return {
@@ -33,8 +36,11 @@ function account(id, { users = [], groups = [], roles = [] }) {
       Path: '/', UserName: name, UserId: `AIDA${name}`, Arn: `arn:aws:iam::${id}:user/${name}`, CreateDate: ago(600), GroupList: group ? [group] : [],
       AttachedManagedPolicies: [], UserPolicyList: inline ? [{ PolicyName: `${name}-policy`, PolicyDocument: doc(...inline) }] : [], Tags: [],
     })),
-    GroupDetailList: groups.map(({ name, use }) => ({ Path: '/', GroupName: name, GroupId: `AGPA${name}`, Arn: `arn:aws:iam::${id}:group/${name}`, CreateDate: ago(700), GroupPolicyList: [], AttachedManagedPolicies: managed(use) })),
-    RoleDetailList: roles.map(role), Policies: [],
+    GroupDetailList: groups.map(({ name, use = [], useOwn = [], inline }) => ({ Path: '/', GroupName: name, GroupId: `AGPA${name}`, Arn: `arn:aws:iam::${id}:group/${name}`, CreateDate: ago(700), GroupPolicyList: inline ? [{ PolicyName: `${name}-policy`, PolicyDocument: doc(...inline) }] : [], AttachedManagedPolicies: [...managed(use), ...own(useOwn)] })),
+    RoleDetailList: roles.map(role),
+    // versions의 첫 번째가 지금 쓰는 버전이다
+    Policies: policies.map(({ name, versions }) => ({ Arn: `arn:aws:iam::${id}:policy/${name}`, PolicyName: name, Path: '/', DefaultVersionId: `v${versions.length}`,
+      PolicyVersionList: versions.map((st, i) => ({ VersionId: `v${versions.length - i}`, IsDefaultVersion: i === 0, Document: doc(...st) })) })),
   }
 }
 
@@ -77,6 +83,8 @@ export function accounts(step) {
           { name: 'github-deploy', last: 1, trusts: [trust(oidc(PROD, 'token.actions.githubusercontent.com'), { StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' } }, web)], inline: [allow(['s3:PutObject', 's3:DeleteObject'], 'arn:aws:s3:::acme-web-assets/*'), allow('cloudfront:CreateInvalidation')] },
           { name: 'terraform-cloud', last: 2, trusts: [trust(oidc(PROD, 'app.terraform.io'), { StringLike: { 'app.terraform.io:sub': 'organization:acme:project:prod:*' } }, web)], use: ['AdministratorAccess'] },
           { name: 'monitoring-integration', last: 0, trusts: [trust({ AWS: `arn:aws:iam::${MONITORING}:root` }, { StringEquals: { 'sts:ExternalId': 'demo-external-id' } })], inline: [allow(['cloudwatch:GetMetricData', 'cloudwatch:ListMetrics', 'ec2:DescribeInstances', 'tag:GetResources'])] },
+          { name: 'customer-onboarding', last: 1, trusts: [service('lambda')], inline: [allow(['iam:CreateRole', 'iam:AttachRolePolicy'], `arn:aws:iam::${PROD}:role/tenant-*`)] },
+          { name: 'break-glass', last: 60, trusts: [trust({ AWS: `arn:aws:iam::${PROD}:user/minji.ops` })], inline: [allow('*', '*', { Bool: { 'aws:MultiFactorAuthPresent': 'true' } })] },
           { name: 'legacy-report', trusts: [service('lambda')], last: 480, inline: [allow('s3:GetObject', 'arn:aws:s3:::acme-reports/*')] },
           { name: 'old-backup', trusts: [service('backup')], inline: [allow(['backup:StartBackupJob'])] },
           { name: 'AWSServiceRoleForSupport', path: '/aws-service-role/support.amazonaws.com/', trusts: [service('support')], last: 5 },
@@ -113,6 +121,84 @@ export function accounts(step) {
       ec2: { [REGION]: [{ id: 'i-0a1b2c3d4e5f60004', n: 'ci-1', s: 'running', p: `arn:aws:iam::${SHARED}:instance-profile/ci-runner` }] },
       config: {}, trail: {},
     },
+    'acme-lab': lab(),
+  }
+}
+
+/** 판정마다 걸리는 예와 걸리지 않는 예. 테스트에서만 읽는다: --profiles acme-lab */
+function lab() {
+  const own = (type, name) => `arn:aws:iam::${LAB}:${type}/${name}`
+  const mfa = { Bool: { 'aws:MultiFactorAuthPresent': 'true' } }
+  const only = (name, ...inline) => ({ name, trusts: [service('ec2')], last: 1, inline })
+  return {
+    id: LAB,
+    iam: account(LAB, {
+      users: [
+        { name: 'admin.kim', group: 'admins' },
+        { name: 'dev.lee', group: 'developers', inline: [allow('iam:CreatePolicyVersion', own('policy', 'team-policy'))] },
+        { name: 'join-admins', inline: [allow('iam:AddUserToGroup', own('group', 'admins'))] },
+        { name: 'join-readers', inline: [allow('iam:AddUserToGroup', own('group', 'readers'))] },
+        { name: 'join-user-admins', inline: [allow('iam:AddUserToGroup', own('group', 'user-admins'))] },
+        { name: 'join-mfa-admins', inline: [allow('iam:AddUserToGroup', own('group', 'mfa-admins'))] },
+        // 자기 키만 바꾸는 흔한 자가 관리 정책. 권한이 올라가지 않는다.
+        { name: 'self-service', inline: [allow(['iam:CreateAccessKey', 'iam:UpdateLoginProfile'], 'arn:aws:iam::*:user/${aws:username}')] },
+        { name: 'self-attach', inline: [allow('iam:AttachUserPolicy', 'arn:aws:iam::*:user/${aws:username}')] },
+      ],
+      groups: [{ name: 'admins', use: ['AdministratorAccess'] }, { name: 'developers', useOwn: ['team-policy'] }, { name: 'readers', use: ['CloudWatchAgentServerPolicy'] },
+        { name: 'user-admins', inline: [allow('iam:AttachUserPolicy', own('user', '*'))] }, { name: 'mfa-admins', inline: [allow('*', '*', mfa)] }],
+      policies: [
+        { name: 'team-policy', versions: [[allow('ec2:DescribeInstances')]] },
+        { name: 'shrunk-policy', versions: [[allow(['iam:SetDefaultPolicyVersion'], own('policy', 'shrunk-policy'))], [allow('*')]] },
+        { name: 's3-boundary', versions: [[allow('s3:*'), allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], [own('role', 'capped'), own('role', 'drops-boundary')])]] },
+        // 경계를 스스로 떼거나 고칠 수 있으면 경계가 막지 못한다
+        { name: 'loose-boundary', versions: [[allow('s3:*'), allow('iam:DeleteRolePermissionsBoundary', [own('role', 'unlocks-itself'), own('role', 'unlocks-nothing')]), allow('iam:CreatePolicyVersion', own('policy', 'loose-boundary'))]] },
+        { name: 'tight-boundary', versions: [[allow('s3:*'), allow('iam:PutRolePolicy', own('role', 'really-capped'))]] },
+        { name: 'one-version', versions: [[allow(['iam:SetDefaultPolicyVersion'], own('policy', 'one-version'))]] },
+      ],
+      roles: [
+        { name: 'lambda-admin', trusts: [service('lambda')], use: ['AdministratorAccess'], last: 1 },
+        // 백로그 1번 표의 Role
+        only('all-role-arn', allow(['iam:AttachRolePolicy', 'iam:PutRolePolicy'], own('role', '*'))),
+        only('edits-self', allow('iam:PutRolePolicy', own('role', 'edits-self'))),
+        only('login-profile', allow(['iam:CreateLoginProfile', 'iam:UpdateLoginProfile'])),
+        only('group-policy', allow(['iam:AttachGroupPolicy', 'iam:PutGroupPolicy'])),
+        only('set-default-version', allow('iam:SetDefaultPolicyVersion')),
+        only('pass-all-but-bucket', allBut(['iam:PassRole', 'lambda:CreateFunction', 'lambda:InvokeFunction'], 'arn:aws:s3:::acme-logs')),
+        only('all-secret-arn', allow('secretsmanager:GetSecretValue', 'arn:aws:secretsmanager:*:*:secret:*')),
+        // 대상이 좁아도 이어지는 Role
+        only('edits-next', allow('iam:AttachRolePolicy', own('role', 'next')), allow('sts:AssumeRole', own('role', 'next'))),
+        { name: 'next', trusts: [root(LAB)], last: 1 },
+        only('takes-admin-user', allow('iam:CreateAccessKey', own('user', 'admin.kim'))),
+        only('retrusts-admin', allow('iam:UpdateAssumeRolePolicy', own('role', 'lambda-admin'))),
+        only('makes-role', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], own('role', 'app-*'))),
+        { ...only('rolls-back'), useOwn: ['shrunk-policy'] },
+        // 조건이 맞을 때 관리자
+        only('assumes-mfa-admin', allow('sts:AssumeRole', own('role', 'mfa-target'))),
+        { name: 'mfa-target', trusts: [root(LAB)], last: 1, inline: [allow('*', '*', mfa)] },
+        only('mfa-admin', allow('*', '*', mfa)),
+        only('mfa-deny-admin', allow('*'), deny('*', '*', { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } })),
+        only('region-iam', allow('iam:*', '*', { StringEquals: { 'aws:RequestedRegion': 'us-east-1' } })),
+        { ...only('drops-boundary', allow(['iam:PutRolePolicy', 'iam:DeleteRolePermissionsBoundary'], own('role', 'drops-boundary'))), boundary: 's3-boundary' },
+        // 걸리지 않아야 하는 Role
+        { ...only('capped', allow('iam:PutRolePolicy', own('role', 'capped'))), boundary: 's3-boundary' },
+        { ...only('unlocks-itself', allow('*')), boundary: 'loose-boundary' },
+        { ...only('rewrites-boundary', allow('*')), boundary: 'loose-boundary' },
+        { ...only('unlocks-nothing', allow(['s3:*', 'iam:DeleteRolePermissionsBoundary'])), boundary: 'loose-boundary' },
+        { ...only('really-capped', allow('iam:PutRolePolicy', own('role', 'really-capped'))), boundary: 'tight-boundary' },
+        { ...only('capped-admin', allow('*')), boundary: 'tight-boundary' },
+        only('makes-role-denied', allow(['iam:CreateRole', 'iam:AttachRolePolicy']), deny('iam:AttachRolePolicy', own('role', '*'))),
+        only('makes-role-elsewhere', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], `arn:aws:iam::${PARTNER}:role/*`)),
+        only('edits-one-other', allow(['iam:AttachRolePolicy', 'iam:PutRolePolicy'], own('role', 'unrelated'))),
+        only('unrelated', allow('ec2:DescribeInstances')),
+        only('one-secret', allow('secretsmanager:GetSecretValue', `arn:aws:secretsmanager:${REGION}:${LAB}:secret:app/*`)),
+        only('other-account-roles', allow('iam:PutRolePolicy', `arn:aws:iam::${PARTNER}:role/*`)),
+        only('all-but-roles', allBut('iam:AttachRolePolicy', own('role', '*'))),
+        only('denied-roles', allow('iam:AttachRolePolicy'), deny('iam:AttachRolePolicy', own('role', '*'))),
+        only('remakes-existing', allow(['iam:CreateRole', 'iam:AttachRolePolicy'], own('role', 'unrelated'))),
+        { ...only('nothing-to-roll-back'), useOwn: ['one-version'] },
+      ],
+    }),
+    ec2: {}, config: { [REGION]: { lambda: [], ecs: [] } }, trail: {},
   }
 }
 function event(eventName, id, role, userIdentity) {
