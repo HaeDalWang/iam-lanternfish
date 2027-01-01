@@ -22,23 +22,23 @@ git clone https://github.com/HaeDalWang/iam-lanternfish
 cd iam-lanternfish
 npm ci --ignore-scripts
 
-# Try the demo without an AWS account, then open docs/demo/index.html in a browser
-npm run demo
+# Start with the example of a made-up company, without an AWS account
+node iam-lanternfish.mjs --demo
 
 # Your account
-node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1 --lang en
+node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
 
 # Several accounts at once: one profile per account, separated by commas. Paths between accounts show up too
-node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast-2,us-east-1 --lang en
+node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast-2,us-east-1
 
 # Include what organization policies (SCPs and RCPs) block: pass a profile of the management or delegated account
-node iam-lanternfish.mjs --profiles prod,staging,security --org-profile management --regions ap-northeast-2,us-east-1 --lang en
+node iam-lanternfish.mjs --profiles prod,staging,security --org-profile management --regions ap-northeast-2,us-east-1
 
 # All options
-node iam-lanternfish.mjs --help --lang en
+node iam-lanternfish.mjs --help
 ```
 
-The tool prints the result paths when it finishes. If one profile fails, the others are still read, and the end of the output says which profile failed and why. Open `out/<run time>/map.html` in a browser. The default language is Korean; `--lang en` or the menu at the top of the screen switches to English.
+The tool prints the result paths and the command to open them when it finishes. If one profile fails, the others are still read, and the end of the output says which profile failed and why. It uses your computer's language: Korean if that is Korean, otherwise English. `--lang en` or the menu at the top of the screen changes it.
 
 ## Why I built this
 
@@ -122,4 +122,4 @@ You can add a rule and test it without an AWS account. See [CONTRIBUTING.md](CON
 
 ## License
 
-AGPL-3.0-or-later. The libraries it uses for evaluation, `iam-lens` and `iam-collect`, are AGPL.
+AGPL-3.0-or-later. The libraries it uses for evaluation, `iam-lens` and `iam-collect`, are AGPL. The installed package holds only the files of these libraries that it runs. Their versions, where their source is, and what was changed are in `lib/SOURCES.md` inside the package.

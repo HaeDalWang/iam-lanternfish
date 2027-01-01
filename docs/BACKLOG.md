@@ -18,22 +18,10 @@
 - Dependabot 알림 켜기
 - 첫 릴리스 태그
 - 외부 사람이 맡을 만한 일을 GitHub 이슈로 옮기기
-- npm 배포 (3번이 끝난 뒤)
+- npm 배포: `npm run pack`으로 만든 `dist/iam-lanternfish-<버전>.tgz`를 올린다. 올린 뒤 README의 빠른 시작을 `npx iam-lanternfish`로 바꾼다
 - 소개 글 올리기 (6번이 끝난 뒤)
 
 ## 할 일
-
-### [duet] 3. 한 줄로 실행하기
-
-지금은 `git clone`, `npm ci`를 거치고 `node_modules`가 177MB다. 그중 127MB가 이 도구가 부르지 않는 AWS SDK다.
-
-- `npx iam-lanternfish --profiles my-profile`로 되게 한다. 배포는 사람이 하므로 `npm pack` 파일로 확인한다.
-- `npx iam-lanternfish --demo`로 AWS 계정 없이 예시 화면을 만든다. 지금 패키지에는 `demo/`가 들어 있지 않다.
-- `iam-collect`는 저장하는 부분만 쓴다. 필요한 것만 묶거나 저장을 직접 해서 AWS SDK를 빼는 방법을 비교한다. 묶으면 AGPL 고지와 소스 위치를 패키지에 남긴다. 계산 결과가 지금과 글자 그대로 같아야 한다.
-- `--lang`을 주지 않으면 컴퓨터 언어를 따른다. 한국어면 한국어, 나머지는 영어다.
-- 끝나면 결과 파일을 여는 명령을 한 줄 보여 준다.
-
-끝난 기준: CI가 빈 폴더에서 `npm pack` 파일로 `--demo`를 끝까지 돌린다. 설치 크기를 PR에 전후로 적고 40MB 아래를 목표로 한다. 못 줄이면 이유를 적는다.
 
 ### [duet] 4. 어디를 고치면 가장 많이 끊기나
 

@@ -21,7 +21,8 @@ export function fakeAws(env = {}) {
     try { renameSync(part, join(bin, 'aws.exe')) } catch (e) { if (!existsSync(join(bin, 'aws.exe'))) throw e }
   }
   const path = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
-  return { ...process.env, XDG_CACHE_HOME: join(work, 'cache'), ...(isWindows && { NODE_OPTIONS: `--import=${pathToFileURL(join(here, 'windows.mjs'))}` }), [path]: bin + delimiter + process.env[path], ...env }
+  // 언어를 고르지 않은 테스트가 컴퓨터마다 달라지지 않게 한국어로 둔다
+  return { ...process.env, LC_ALL: 'ko_KR.UTF-8', XDG_CACHE_HOME: join(work, 'cache'), ...(isWindows && { NODE_OPTIONS: `--import=${pathToFileURL(join(here, 'windows.mjs'))}` }), [path]: bin + delimiter + process.env[path], ...env }
 }
 /** 도구를 그대로 돌리고 { status, stdout, stderr }를 돌려준다 */
 export const start = (args, env = fakeAws(), tool = join(here, '../iam-lanternfish.mjs')) =>

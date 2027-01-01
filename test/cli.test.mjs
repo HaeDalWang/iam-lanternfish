@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
-import { fakeAws, start } from '../demo/run.mjs'
+import { fakeAws, run, start } from '../demo/run.mjs'
 
 const out = () => ['--out', mkdtempSync(join(tmpdir(), 'iam-lanternfish-test-'))]
 /** 오류 스택이 아니라 한 줄로 알려야 한다 */
@@ -40,6 +40,33 @@ test('--lang en은 터미널 문구를 영어로 바꾸고, 없는 언어는 알
   assert.match(start(['--lang', 'ko', '--lang=en', '--help']).stdout, /^Usage/)
   assert.match(oneLine(start(['--lang', 'en', '--nope'])), /^Unknown option: --nope /)
   assert.match(oneLine(start(['--lang', 'fr'])), /값이 잘못된 옵션: --lang fr/)
+})
+
+test('--lang을 주지 않으면 컴퓨터의 언어를 따르고, 한국어가 아니면 영어다', () => {
+  const help = (LC_ALL, LANG = '') => start(['--help'], { ...fakeAws(), LC_ALL, LC_MESSAGES: '', LANG }).stdout
+  for (const korean of ['ko_KR.UTF-8', 'ko']) assert.match(help(korean), /^사용법/, korean)
+  for (const other of ['en_US.UTF-8', 'ja_JP.UTF-8', 'C', 'kok_IN']) assert.match(help(other), /^Usage/, other)
+  assert.match(help('', 'ko_KR.UTF-8'), /^사용법/)
+  assert.match(help('en_US.UTF-8', 'ko_KR.UTF-8'), /^Usage/)
+})
+
+test('--demo는 AWS CLI 없이 예시 화면을 만들고, 실제 점검이 쓰는 캐시를 건드리지 않는다', () => {
+  const home = mkdtempSync(join(tmpdir(), 'iam-lanternfish-test-')), env = { ...fakeAws(), XDG_CACHE_HOME: join(home, 'cache') }
+  for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') env[k] = ''
+  const r = start(['--demo', '--out', join(home, 'out')], env)
+  assert.equal(r.status, 0, r.stderr)
+  const dir = join(home, 'out', readdirSync(join(home, 'out'))[0])
+  const { accounts, findings, organization } = JSON.parse(readFileSync(join(dir, 'findings.json')))
+  assert.deepEqual(accounts.map((a) => a.alias).sort(), ['acme-prod', 'acme-shared'])
+  assert.ok(findings.length > 0 && Object.values(organization.accounts).every((s) => s === 'applied'))
+  assert.ok(!existsSync(join(home, 'cache')))
+  // 같은 폴더를 써도 예시 화면과 실제 점검을 서로 비교하지 않는다
+  const real = run(join(home, 'out'))
+  assert.equal(real.changes, undefined)
+  start(['--demo', '--out', join(home, 'out')], env)
+  assert.equal(run(join(home, 'out')).changes.since, basename(real.dir))
+  // 마지막 줄은 그대로 붙여 넣으면 결과가 열리는 명령이다
+  assert.match(r.stdout.trim().split('\n').at(-1), /^열기: (open|xdg-open|explorer) ".*map\.html"$/)
 })
 
 test('프로필과 리전 목록의 공백은 지운다', () => {
