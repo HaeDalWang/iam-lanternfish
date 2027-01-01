@@ -34,9 +34,14 @@ node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast
 # Include what organization policies (SCPs and RCPs) block: pass a profile of the management or delegated account
 node iam-lanternfish.mjs --profiles prod,staging,security --org-profile management --regions ap-northeast-2,us-east-1
 
+# Scheduled runs: exit code 2 if there is a high finding that was not in the previous check
+node iam-lanternfish.mjs --profiles prod --regions ap-northeast-2 --fail-on new-high
+
 # All options
 node iam-lanternfish.mjs --help
 ```
+
+To check every day, see [Run it on a schedule](docs/scheduled-runs.md) for the exit codes and a GitHub Actions example.
 
 The tool prints the result paths and the command to open them when it finishes. If one profile fails, the others are still read, and the end of the output says which profile failed and why. It uses your computer's language: Korean if that is Korean, otherwise English. `--lang en` or the menu at the top of the screen changes it.
 
@@ -73,6 +78,7 @@ The output has 3 views. All three share the same selection.
 | --- | --- |
 | `map.html` | Output for humans to read. Makes no external requests. |
 | `findings.json` | Output for AI agents or scripts to read. Severity is `high`, `medium`, or `low`, and messages come in Korean (`ko`) and English (`en`). |
+| `summary.md` | A short summary. Account numbers show only the last 4 digits. |
 | `map.json` | Full data. |
 
 ## How accurate is it

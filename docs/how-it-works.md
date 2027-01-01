@@ -1,6 +1,6 @@
 # How it works
 
-This tool reads IAM data, compute connections, and CloudTrail records across multiple AWS accounts. It calculates effective permissions and paths to admin. Results are grouped by risk level and saved as an HTML file (`map.html`) and JSON files (`findings.json`, `map.json`).
+This tool reads IAM data, compute connections, and CloudTrail records across multiple AWS accounts. It calculates effective permissions and paths to admin. Results are grouped by risk level and saved as an HTML file (`map.html`), JSON files (`findings.json`, `map.json`), and a short summary (`summary.md`).
 
 ```mermaid
 flowchart LR
@@ -238,7 +238,7 @@ The profile passed with `--org-profile` also needs the permissions below. Other 
 
 | Path | Role |
 | --- | --- |
-| `iam-lanternfish.mjs` | Reading, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `iam-lanternfish.mjs` | Reading, and writing files (`map.html`, `findings.json`, `map.json`, `summary.md`), and the exit code |
 | `analyze.mjs` | Finding connections and paths, and rating risks |
 | `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
 | `organization.mjs` | Reads organization policies (SCPs and RCPs) and stores them so `iam-lens` can read them |
@@ -246,6 +246,7 @@ The profile passed with `--org-profile` also needs the permissions below. Other 
 | `exposure.mjs` | Judges what leaks if a principal is taken over |
 | `fixes.mjs` | Computes how many paths one fix cuts |
 | `store.mjs` | Stores the IAM data for `iam-lens` to read |
+| `summary.mjs` | Writes the short summary (`summary.md`), with account numbers and key IDs masked |
 | `routes.mjs` | Which actions give the role of an AWS service |
 | `trust.mjs` | Judges OIDC trust policies |
 | `text.json`, `text.mjs` | Every message on the screen, in the terminal, and in the output files (Korean and English). A test fails if one side is missing. |

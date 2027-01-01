@@ -1,6 +1,6 @@
 # 동작 원리
 
-여러 AWS 계정의 IAM과 컴퓨트 연결, CloudTrail 기록을 읽어 실제로 허용되는 권한과 관리자까지의 경로를 계산합니다. 결과는 위험도별로 정리해 HTML 파일(`map.html`)과 JSON 파일(`findings.json`, `map.json`)로 저장합니다.
+여러 AWS 계정의 IAM과 컴퓨트 연결, CloudTrail 기록을 읽어 실제로 허용되는 권한과 관리자까지의 경로를 계산합니다. 결과는 위험도별로 정리해 HTML 파일(`map.html`)과 JSON 파일(`findings.json`, `map.json`), 짧은 요약(`summary.md`)으로 저장합니다.
 
 ```mermaid
 flowchart LR
@@ -238,7 +238,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 
 | 경로 | 역할 |
 | --- | --- |
-| `iam-lanternfish.mjs` | 읽기, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
+| `iam-lanternfish.mjs` | 읽기, 파일 쓰기(`map.html`, `findings.json`, `map.json`, `summary.md`), 종료 코드 |
 | `analyze.mjs` | 연결 찾기, 경로 탐색, 위험도 판정 |
 | `permissions.mjs` | 사용자·Role 하나가 무엇을 어디에 어떤 조건으로 할 수 있는지 계산 |
 | `organization.mjs` | 조직 정책(SCP·RCP)을 읽어 `iam-lens`가 읽을 수 있게 저장 |
@@ -246,6 +246,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 | `exposure.mjs` | 권한이 뚫렸을 때 무엇이 새어 나가는지 판정 |
 | `fixes.mjs` | 한 곳을 고치면 경로가 몇 개 끊기는지 계산 |
 | `store.mjs` | `iam-lens`가 읽을 수 있게 IAM 데이터를 저장 |
+| `summary.mjs` | 짧은 요약(`summary.md`)을 만듦. 계정 번호와 키 ID를 가립니다 |
 | `routes.mjs` | 어떤 작업으로 AWS 서비스의 Role을 얻는지 |
 | `trust.mjs` | OIDC 신뢰 정책 판정 |
 | `text.json`, `text.mjs` | 화면·터미널·결과 파일의 모든 문구(한국어·영어). 한쪽이 빠지면 테스트가 실패합니다. |
