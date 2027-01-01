@@ -31,7 +31,9 @@ export const reads = (p, kinds) => Object.entries(kinds).map(([kind, actions]) =
 export function files(p) {
   // GetObject를 막아도 버전 ID를 붙이면 GetObjectVersion만으로 내려받는다
   // https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html
-  if (everywhere(p, 's3:GetObject') !== 'yes' && everywhere(p, 's3:GetObjectVersion') === 'yes') return 'version'
+  // 액세스 포인트로만 될지 모르는 것(Unknown)은 막힌 것으로 적고, 조건이 맞을 때 되는 것은 막혔다고 하지 않는다
+  const isBlocked = !p.anywhere.has('s3:GetObject') && (p.maybe.get('s3:GetObject')?.Unknown || !p.maybe.has('s3:GetObject'))
+  if (isBlocked && everywhere(p, 's3:GetObjectVersion') === 'yes') return 'version'
   return best(DATA.s3.map((a) => everywhere(p, a)))
 }
 
