@@ -23,17 +23,6 @@
 
 ## 할 일
 
-### [duet] 1. 조건이 다른 PassRole 문장이 하나로 합쳐지는 오탐 고치기
-
-`iam-lens`(0.1.214)의 `principalCan`은 같은 작업을 허용하는 문장 두 개의 조건 연산자가 같으면 대상과 조건 값을 각각 합친다. 그래서 어느 대상에 어느 조건이 붙었는지 사라진다.
-
-- 예: AWS 관리형 정책 `AmazonECS_FullAccess`는 모든 Role을 `ecs-tasks.amazonaws.com`에만, `ecsInstanceRole*`을 `ec2.amazonaws.com`에만 넘길 수 있다. 도구는 모든 Role을 EC2에도 넘길 수 있다고 본다. EC2가 쓰는 관리자 Role이 있으면 없는 경로가 `조건 없이` 나온다.
-- 실제 계정에서 AWS 정책 시뮬레이터와 비교해 확인했다(2026-12-31). 시뮬레이터는 `iam:PassedToService`가 `ec2.amazonaws.com`일 때 거부한다.
-- `iam:PassRole`만이 아니라 조건이 붙은 모든 작업이 해당한다. 합치기 전의 문장으로 대상과 조건을 짝지어 다시 확인하는 방법부터 살펴본다. Deny와 권한 경계는 지금처럼 반영되어야 한다.
-- `iam-lens`에 이미 고친 버전이나 이슈가 있는지 확인하고 PR에 적는다. 이슈를 새로 올리는 것은 사람이 한다.
-
-끝난 기준: `AmazonECS_FullAccess`만 가진 Role이 이름이 `ecsInstanceRole`로 시작하지 않는 EC2 Role에 이어지지 않고, `ecsInstanceRole`로 시작하는 Role과 ECS 작업 Role에는 이어진다. `npm run coverage`는 93개 그대로다.
-
 ### [duet] 2. SCP와 RCP 반영
 
 조직에서 막아 둔 권한도 지금은 가능하다고 나온다. 여러 계정을 쓰는 곳은 대부분 AWS Organizations를 쓰므로, 실제로 막힌 것이 위험으로 섞이면 결과를 믿지 않게 된다.

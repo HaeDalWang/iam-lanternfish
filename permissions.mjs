@@ -1,11 +1,24 @@
 // 사용자·Role 하나가 무엇을 할 수 있는지 계산한다. iam-lens의 결과를 "어떤 작업을 어디에, 어떤 조건으로"로 정리한다.
 import { iamActionDetails, iamActionsForService, iamResourceTypeDetails, iamServiceKeys } from '@actsecurity/iam-data'
-import { principalCan } from '@actsecurity/iam-lens'
+import { Permission, principalCan } from '@actsecurity/iam-lens'
 import { PASSED_AS, REUSES, RUNS, trustsService } from './routes.mjs'
 
 export const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
 /** 빈 Condition({} 또는 {"StringEquals": {}})은 조건이 없는 것과 같다 */
 export const conditionOf = (st) => Object.values(st.Condition ?? {}).some((keys) => Object.keys(keys).length) ? st.Condition : undefined
+
+/** 순서와 대소문자가 달라도 같은 조건이면 같은 글자가 된다 */
+const conditionKey = (conditions) => JSON.stringify(Object.entries(conditionOf({ Condition: conditions }) ?? {}).map(([op, keys]) =>
+  [op.toLowerCase(), Object.entries(keys).map(([k, v]) => [k.toLowerCase(), [...list(v)].sort()]).sort()]).sort())
+// iam-lens(0.1.214)는 같은 작업의 문장 둘을 합칠 때 대상과 조건 값을 따로 합쳐서, 어느 대상에 어느 조건이 붙었는지 잃는다.
+// NotResource로 적은 문장과 합칠 때는 하나를 빠뜨리기도 한다. 합쳐도 뜻이 그대로인 것만 합치고 나머지는 따로 둔다.
+// 허용, Deny, 권한 경계를 모두 이 함수로 모으므로 여기 한 곳만 바꾼다. iam-lens를 올릴 때 test/pairs.test.mjs로 아직 필요한지 확인한다.
+const union = Permission.prototype.union
+Permission.prototype.union = function (other) {
+  const [mine, theirs] = [this, other].map((p) => conditionKey(p.conditions))
+  const isSame = this.resource && other.resource && (mine === theirs || mine === '[]' || theirs === '[]')
+  return isSame ? union.call(this, other) : [this, other]
+}
 
 /** 와일드카드가 든 두 문자열이 같은 문자열을 가리킬 수 있는가 */
 export function overlap(a, b) {
