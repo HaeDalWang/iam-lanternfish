@@ -25,5 +25,5 @@
 <g text-anchor="middle"><text x="773" y="99" font-size="13" fill="#fb8a80">Role</text><text x="773" y="121" font-size="14.5" font-weight="600" fill="#f4f4f5">data-migration-lambda</text>
 <text x="773" y="165" font-size="14" fill="#fb8a80" font-weight="600">Admin of the</text><text x="773" y="185" font-size="14" fill="#fb8a80" font-weight="600">whole account</text></g>
 <path d="M16 212H864" stroke="#3f3f46"/>
-<text x="440" y="245" text-anchor="middle" font-size="15" fill="#f4f4f5">Fix first: partner-support. It breaks 2 of the 5 paths to admin.</text>
+<text x="440" y="245" text-anchor="middle" font-size="15" fill="#f4f4f5">Fix first: reduce the permissions of partner-support. This cuts 2 of the 5 paths to admin.</text>
 </svg>

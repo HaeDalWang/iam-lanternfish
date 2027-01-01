@@ -4,7 +4,7 @@
 
 A command-line tool that reads IAM in your AWS accounts and shows who can become admin, and how, in a single HTML file.
 
-- **Calculated, not read off the policy text.** It accounts for Deny, conditions, and permission boundaries, and for organization policies (SCPs and RCPs) if you ask it to.
+- **It calculates what is really allowed** instead of matching policy text. It accounts for Deny, conditions, and permission boundaries, and for organization policies (SCPs and RCPs) if you ask it to.
 - **Follows the path to the end.** It chains several steps, such as moving to a Role, changing permissions, or changing Lambda code, and it crosses accounts.
 - **No server and no database.** It sends only read commands to AWS, and the result stays on your computer.
 
@@ -15,7 +15,7 @@ A command-line tool that reads IAM in your AWS accounts and shows who can become
   <img src="docs/img/path-en.svg" alt="Path: external account 777788889999 enters the partner-support Role with no conditions, changes the code of the Lambda function migrate-orders-2025, and gets the admin Role data-migration-lambda">
 </picture>
 
-One of the paths this tool found in 2 accounts of a made-up company. See them all in the [live demo](https://haedalwang.github.io/iam-lanternfish/demo/#lang=en).
+One of the paths this tool found in 2 accounts of a made-up company. A Lambda function runs with the permissions of its Role, so whoever can change its code gets those permissions. See them all in the [live demo](https://haedalwang.github.io/iam-lanternfish/demo/#lang=en).
 
 ## Quick start
 
@@ -30,10 +30,11 @@ npm ci --ignore-scripts
 node iam-lanternfish.mjs --demo
 
 # Your account. For several accounts, separate profiles with commas: --profiles prod,staging,security
+# --regions lists the Regions where you use EC2, Lambda, ECS, and EKS
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
 ```
 
-It ends by printing the command that opens the result. Add `--org-profile` to include organization policies, and see `--help` for the other options. To check every day, see [Run it on a schedule](docs/scheduled-runs.md).
+It ends by printing the command that opens the result. To include organization policies, add `--org-profile` with a profile of your organization's management or delegated account. The other options are in `--help`. To check every day, see [Run it on a schedule](docs/scheduled-runs.md).
 
 ## Why I built this
 
@@ -41,22 +42,25 @@ I have responded to a security incident. It taught me how delicate that work is.
 
 ## What it tells you
 
-- Who can become admin, and which single fix cuts the most of those paths
-- Who can enter from outside, through other accounts or OIDC trust policies such as GitHub Actions
-- Who can download all your data or read secrets, and what is possible if that access is taken over
-- What is new and what is resolved since the previous check, old access keys, and commands to stop a Role and undo it
+- Who can become admin, what to fix first, and how many of those paths the fix cuts
+- Who can enter from outside, through other accounts or an outside login (OIDC) such as GitHub Actions
+- Who can download all your data or read secrets, and what an attacker could do with that user or Role
+- Commands that stop a risky Role, and commands that undo it. It only shows them and never runs them
+- What is new and what is resolved since the previous check, and old access keys
 
 ## How far you can trust it
 
 - **Published escalation paths:** It finds all 93 AWS paths at [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud) in a made-up account. 37 of them are shown as "only when conditions match" (`npm run coverage`, [how this is counted](docs/how-it-works.md#published-paths)).
-- **Permission calculation:** Compared with the AWS Policy Simulator in one real account, 0 of 372 cases were different (2026-12-31, `npm run compare`).
+- **Permission calculation:** Compared with the AWS Policy Simulator in one real account, all 372 cases matched (2026-12-31, `npm run compare`). Permissions with conditions are left out of the comparison.
 - **What it could not read is never hidden.** It is listed as failed to read, and a Role whose policy could not be read is raised to the highest severity.
 
-Bucket and KMS key policies are not included yet. Two or more different accounts, Lambda and ECS read through AWS Config, EKS clusters, and SCPs and RCPs have not been checked in a real account. The full list is in [What it does not do yet](docs/guide.md#what-it-does-not-do-yet).
+**No path found does not mean safe.** Bucket and KMS key policies are not included yet. Two or more different accounts, Lambda and ECS read through AWS Config, EKS clusters, and SCPs and RCPs have not been checked in a real account. The full list is in [What it does not do yet](docs/guide.md#what-it-does-not-do-yet).
 
 **The `out/` folder holds the attack paths of your accounts as they are.** Do not commit it or upload it to a public link ([Security](docs/guide.md#security)).
 
 ## When another tool fits better
+
+This tool fits when you want to see the paths to admin, and what to fix first, without a server or a graph database. In these cases another tool fits better.
 
 | Tool | Best when you want to | Last code change |
 | --- | --- | --- |
@@ -66,7 +70,7 @@ Bucket and KMS key policies are not included yet. Two or more different accounts
 | [PMapper](https://github.com/nccgroup/PMapper) | Generate a privilege escalation graph as an SVG | 2024-08-02 |
 | [awspx](https://github.com/ReversecLabs/awspx) | Explore permission relationships in a web UI (requires Docker) | 2022-10-04 |
 | [Cartography](https://github.com/cartography-cncf/cartography) | Collect non-IAM assets alongside IAM into Neo4j | 2027-01-01 |
-| [iam-lens](https://github.com/act-security-labs/iam-lens) | Check individual requests from the command line (used by this tool for evaluation) | 2026-12-26 |
+| [iam-lens](https://github.com/act-security-labs/iam-lens) | Check individual requests from the command line (iam-lanternfish uses it to calculate permissions) | 2026-12-26 |
 | [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | Use an official AWS tool to check who can access a specific resource | Run by AWS |
 
 Written on 2027-01-01 from each tool's documentation and repository. We did not install and compare them.
@@ -75,4 +79,4 @@ Written on 2027-01-01 from each tool's documentation and repository. We did not 
 
 You can add a rule and test it without an AWS account. See [CONTRIBUTING.md](CONTRIBUTING.md). If the tool missed something risky, please [report it privately](SECURITY.md).
 
-AGPL-3.0-or-later, because `iam-lens` and `iam-collect`, which it uses for evaluation, are AGPL.
+AGPL-3.0-or-later, because `iam-lens` and `iam-collect`, which it uses to calculate permissions, are AGPL. The installed package holds only the files of these libraries that it runs. Their versions, where their source is, and what was changed are in `lib/SOURCES.md` inside the package.

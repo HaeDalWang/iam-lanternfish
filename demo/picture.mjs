@@ -7,12 +7,12 @@ const TEXT = {
   ko: {
     title: '외부 계정이 관리자가 되는 길', kinds: ['외부 계정', 'Role', 'Lambda 함수', 'Role'],
     notes: [['조건 없이', 'Role을 쓸 수 있음'], ['이 함수의 코드를', '바꿀 수 있음'], ['바꾼 코드가', '다음 Role로 실행됨'], ['계정 전체', '관리자 권한']],
-    fix: ({ name, paths, cuts }) => `먼저 고칠 곳: ${name}. 관리자까지 가는 경로 ${paths}개 중 ${cuts}개가 끊깁니다.`,
+    fix: ({ name, paths, cuts }) => `먼저 할 일: ${name}의 권한 줄이기. 관리자까지 가는 경로 ${paths}개 중 ${cuts}개가 끊깁니다.`,
   },
   en: {
     title: 'How an external account becomes admin', kinds: ['External account', 'Role', 'Lambda function', 'Role'],
     notes: [['Can use the Role', 'with no conditions'], ['Can change the code', 'of this function'], ['The changed code runs', 'with the next Role'], ['Admin of the', 'whole account']],
-    fix: ({ name, paths, cuts }) => `Fix first: ${name}. It breaks ${cuts} of the ${paths} paths to admin.`,
+    fix: ({ name, paths, cuts }) => `Fix first: reduce the permissions of ${name}. This cuts ${cuts} of the ${paths} paths to admin.`,
   },
 }
 const WIDE = 880, HIGH = 272, BOX = 182, GAP = 40, TOP = 74, TALL = 64, LOOP = 10
@@ -23,7 +23,7 @@ export function pathOf({ principals, hops, findings, fixFirst }) {
   const isAdmin = (arn) => principals.some((p) => p.arn === arn && p.powers.includes('admin'))
   const hop = hops.find((h) => h.from === entry?.principal && h.action === 'lambda:UpdateFunctionCode' && !h.conditional && isAdmin(h.to))
   const fix = fixFirst.fixes[0]
-  if (!hop || fix.principal !== hop.from) throw new Error('README 그림에 쓸 경로가 예시 결과에 없음')
+  if (!hop || fix.principal !== hop.from || fix.kind !== 'permission') throw new Error('README 그림에 쓸 경로가 예시 결과에 없음')
   const name = (arn) => arn.split('/').at(-1)
   return { names: [entry.evidence.en.match(/\d{12}/)[0], name(hop.from), hop.compute.split(':').at(-1), name(hop.to)], fix: { name: name(fix.principal), paths: fix.paths, cuts: fix.cuts } }
 }

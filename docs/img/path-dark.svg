@@ -25,5 +25,5 @@
 <g text-anchor="middle"><text x="773" y="99" font-size="13" fill="#fb8a80">Role</text><text x="773" y="121" font-size="14.5" font-weight="600" fill="#f4f4f5">data-migration-lambda</text>
 <text x="773" y="165" font-size="14" fill="#fb8a80" font-weight="600">계정 전체</text><text x="773" y="185" font-size="14" fill="#fb8a80" font-weight="600">관리자 권한</text></g>
 <path d="M16 212H864" stroke="#3f3f46"/>
-<text x="440" y="245" text-anchor="middle" font-size="15" fill="#f4f4f5">먼저 고칠 곳: partner-support. 관리자까지 가는 경로 5개 중 2개가 끊깁니다.</text>
+<text x="440" y="245" text-anchor="middle" font-size="15" fill="#f4f4f5">먼저 할 일: partner-support의 권한 줄이기. 관리자까지 가는 경로 5개 중 2개가 끊깁니다.</text>
 </svg>

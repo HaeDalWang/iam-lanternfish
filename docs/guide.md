@@ -37,13 +37,13 @@ The tool prints the result paths and the command to open them when it finishes. 
 
 ## How accurate is it
 
-`npm run compare` picks some of the permissions it read and compares them with the answers of the AWS Policy Simulator. On 2026-12-31, 372 cases were compared in one real AWS account with `--seed` 1, 2, and 3, and **0** were different.
+`npm run compare` picks some of the permissions it read and compares them with the answers of the AWS Policy Simulator. On 2026-12-31, 372 cases were compared in one real AWS account with `--seed` 1, 2, and 3, and **0** were different. Permissions with conditions, KMS, and assuming a Role are left out of the comparison.
 
 Before this script existed, 2,052 cases were compared against the AWS Policy Simulator in one real AWS account. There were **0** cases where it said "not allowed" when the action was actually allowed. All 11 cases where it said "allowed" when it was not were actions that cannot be used on that resource, and the tool was fixed to filter them out.
 
 After the fix, a separate sample of 479 cases had 0 false "not allowed" results and 1 false "allowed" result. Conditional permissions are not judged as allowed or denied; they are labeled as conditional.
 
-These numbers only measure whether each single action is allowed. They do not measure risk ratings such as "can become admin". Those are checked only by tests on made-up data.
+These numbers only measure whether each single action is allowed. They do not measure risk ratings such as "can become admin". Apart from OIDC trust policies, those are checked only by tests on made-up data.
 
 You can run the same comparison on your own account. It prints only counts and masked ARNs. See [CONTRIBUTING.md](../CONTRIBUTING.md#compare-with-the-aws-policy-simulator).
 
