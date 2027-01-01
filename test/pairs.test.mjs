@@ -43,6 +43,13 @@ test('되는지 모르면 권한을 버리지 않고 조건부로 남긴다', ()
   assert.deepEqual(passes('capped-by-wildcard'), ['ec2 ecsInstanceRole-admin', 'ec2 server-admin'])
 })
 
+test('몇 개만 빼고 다 막는 Deny는 그 몇 개를 허용한다', () => {
+  assert.deepEqual(passes('only-app-functions'), ['lambda function-admin'])
+  assert.deepEqual(powers('only-app-roles'), ['raise'])
+  assert.deepEqual(passes('no-functions'), [])
+  assert.deepEqual(passes('app-functions-if-mfa'), ['lambda function-admin?'])
+})
+
 test('권한 경계와 일부만 겹쳐도 반영한다', () => {
   // 겹치는 대상이 정확히 어디까지인지는 계산하지 않는다
   assert.deepEqual(passes('capped-partly'), ['ec2 ecsInstanceRole-admin?', 'ec2 server-admin?', 'lambda function-admin?'])

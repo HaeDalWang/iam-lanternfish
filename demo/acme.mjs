@@ -414,6 +414,11 @@ function pairsLab() {
         // Deny 둘의 조건 값이 와일드카드로만 겹친다. 둘 다 피하는 경우가 있으므로 안전하다고 하면 안 된다.
         only('two-denies', allow('iam:PutRolePolicy'), notFrom('x-*'), notFrom('x-a*')),
         only('same-exception', allBut('iam:PutRolePolicy', role('unrelated')), { ...allBut('iam:PutRolePolicy', role('unrelated')), Effect: 'Deny', Condition: { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } } }),
+        // 몇 개만 빼고 다 막는 Deny. 빼 둔 것은 된다.
+        only('only-app-functions', allow(['lambda:*', 'iam:PassRole']), { ...allBut('lambda:*', 'arn:aws:lambda:*:*:function:app-*'), Effect: 'Deny' }),
+        only('only-app-roles', allow('iam:*'), { ...allBut('iam:*', role('app-*')), Effect: 'Deny' }),
+        only('no-functions', allow(['lambda:*', 'iam:PassRole']), { ...allBut('lambda:*', 'arn:aws:s3:::acme-logs'), Effect: 'Deny' }),
+        only('app-functions-if-mfa', allow('lambda:*', 'arn:aws:lambda:*:*:function:app-*'), allow('iam:PassRole'), deny('lambda:*', 'arn:aws:lambda:*:*:function:app-*', { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } })),
         only('many-denies', allow('*'), ...Array.from({ length: 12 }, (_, i) => deny('*', '*', { StringEquals: { 'aws:RequestedRegion': `region-${i}` }, Bool: { 'aws:SecureTransport': 'false' } }))),
         only('deny-beats-condition', allow('iam:PutRolePolicy', '*', mfa), deny('iam:PutRolePolicy')),
         // 권한 경계가 더 넓은 와일드카드로 허용해도 겹치는 만큼은 된다

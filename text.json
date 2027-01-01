@@ -108,6 +108,7 @@
  "evidence.last-used": {"ko": "마지막 사용 {date}", "en": "Last used {date}"},
  "evidence.never-used": {"ko": "사용 기록 없음", "en": "No recorded use"},
  "evidence.condition-keys": {"ko": "조건: {keys}", "en": "Conditions: {keys}"},
+ "evidence.partly": {"ko": "정책과 권한 경계의 대상이 일부만 겹침", "en": "The targets of the policy and the permissions boundary only partly overlap"},
  "evidence.edit": {"ko": "{action}: {target}", "en": "{action}: {target}"},
  "evidence.edit-from": {"ko": "{from}로 {action}: {target}", "en": "{action} as {from}: {target}"},
  "evidence.self": {"ko": "자기 자신", "en": "itself"},

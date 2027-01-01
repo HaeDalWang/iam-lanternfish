@@ -485,7 +485,7 @@ for (const p of undecided()) {
   const { ifCondition } = perms.get(p.arn)
   for (const allowConditional of [false, true]) {
     const edit = editWithin(p, allowConditional)
-    if (allowConditional && ifCondition) raise(p, say('evidence.condition-keys', { keys: ifCondition.join(', ') }), true)
+    if (allowConditional && ifCondition) raise(p, ifCondition.length ? say('evidence.condition-keys', { keys: ifCondition.join(', ') }) : say('evidence.partly'), true)
     else if (edit?.from === p.arn) raise(p, editText(p, edit), allowConditional)
     else if (made?.[1] === allowConditional) raise(p, say('evidence.creates', { action: made[0] }), allowConditional)
     else continue

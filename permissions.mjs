@@ -31,7 +31,8 @@ export function overlap(a, b) {
 // 되는 권한을 버리거나 안 되는 권한을 남기는 곳이 있어 그 셋을 바꾼다. 조건 값은 계산하지 않고 모두 남겨 두고, 대상이 겹치는지 모르면 조건부로 남긴다.
 // iam-lens를 올릴 때는 이 묶음을 빼고 test/pairs.test.mjs를 돌려 아직 필요한지 본다.
 /** 조건부 Deny나 값을 모르는 정책 변수 때문에 되는지 확신할 수 없는 권한에 붙이는 조건 */
-const UNSURE = { Unknown: { 'policy-variable-or-deny': [] } }
+const PARTLY = 'policy-variable-or-deny'
+const UNSURE = { Unknown: { [PARTLY]: [] } }
 const isEverything = (r) => /^\*+$/.test(r)
 /** 정책 변수는 무엇이든 될 수 있다 */
 const withoutVariables = (r) => r.replace(/\$\{[^}]*\}/g, '*')
@@ -43,9 +44,9 @@ const isSameList = (a, b) => a === b || (a?.length === b?.length && !!a?.every((
 const keyOf = new WeakMap() // 조건 객체 → 아래 글자. Deny가 많으면 같은 조건을 수십만 번 비교한다.
 /** 순서와 대소문자가 달라도 같은 조건이면 같은 글자가 된다 */
 function conditionKey({ conditions }) {
-  if (!conditions || !conditionOf({ Condition: conditions })) return '[]'
-  if (!keyOf.has(conditions)) keyOf.set(conditions, JSON.stringify(Object.entries(conditions).map(([op, keys]) =>
-    [op.toLowerCase(), Object.entries(keys).map(([k, v]) => [k.toLowerCase(), [...list(v)].sort()]).sort()]).sort()))
+  if (!conditions) return '[]'
+  if (!keyOf.has(conditions)) keyOf.set(conditions, cached(`condition ${JSON.stringify(conditions)}`, () => !conditionOf({ Condition: conditions }) ? '[]'
+    : JSON.stringify(Object.entries(conditions).map(([op, keys]) => [op.toLowerCase(), Object.entries(keys).map(([k, v]) => [k.toLowerCase(), [...list(v)].sort()]).sort()]).sort())))
   return keyOf.get(conditions)
 }
 const change = (p, { resource, notResource, conditions = p.conditions }) => new Permission(p.effect, p.service, p.action, resource, notResource, conditions)
@@ -93,14 +94,15 @@ Permission.prototype.intersections = function (other) {
 }
 /** 확실히 막힌 대상만 빼고, 나머지에 닿는 Deny는 문장 그대로 남긴다. 남은 Deny는 permissions()가 대상마다 확인한다. */
 Permission.prototype.subtract = function (deny) {
-  const isSure = !conditionOf({ Condition: deny.conditions }) || conditionKey(this) === conditionKey(deny)
+  const isSure = conditionKey(deny) === '[]' || conditionKey(this) === conditionKey(deny)
+  // 몇 개만 빼고 다 막는 Deny는 그 몇 개만 허용하는 것과 같다
+  if (isSure && deny.notResource) return this.intersections(change(this, { resource: deny.notResource }))
   if (!this.resource) {
     if (isSure && deny.resource?.some(isEverything)) return []
     return deny.resource?.every((d) => this.notResource.some((n) => covers(n, d))) ? [this] : [this, deny]
   }
-  const isBlocked = (r) => deny.resource ? deny.resource.some((d) => covers(d, r)) : !deny.notResource.some((n) => meets(n, r))
   const isTouched = (r) => deny.resource ? deny.resource.some((d) => meets(d, r)) : !deny.notResource.some((n) => covers(n, r))
-  const left = isSure ? this.resource.filter((r) => !isBlocked(r)) : this.resource
+  const left = isSure ? this.resource.filter((r) => !deny.resource.some((d) => covers(d, r))) : this.resource
   if (!left.length) return []
   const allow = left.length === this.resource.length ? this : change(this, { resource: left })
   return left.some(isTouched) ? [allow, deny] : [allow]
@@ -176,43 +178,11 @@ export async function permissions(client, arn) {
   const deniesOf = Object.groupBy(denies.flatMap((s) => list(s.Action).map((a) => [a, s])), ([a]) => a)
   const whole = (d, st, strict) => (d?.templates.length ? d.templates : ['*']).filter((t) => st.NotResource
     ? !list(st.NotResource).some((r) => coversAll(r, t, arn, !strict)) : list(st.Resource).some((r) => coversAll(r, t, arn, strict)))
+  const conditionKeys = new Map() // 조건부 Deny 문장 → 그 문장이 보는 조건 키
+  const keysOf = (s) => conditionKeys.get(s) ?? conditionKeys.set(s, Object.assign({}, ...Object.values(s.Condition))).get(s)
   const name = arn.split('/').at(-1)
   // 값을 모르는 정책 변수는 무엇이든 될 수 있으므로 조건이 붙은 것으로 본다
   const bind = (r) => r.replace(/\$\{aws:username\}/gi, arn.includes(':user/') ? name : '').replace(/\$\{aws:PrincipalAccount\}/gi, arn.split(':')[4])
-  for (const st of list(policy.Statement)) {
-    if (st.Effect !== 'Allow') continue
-    const condition = conditionOf(st)
-    const conditional = !!condition
-    for (const action of list(st.Action)) {
-      const d = await details(action)
-      const on = st.NotResource ?? list(st.Resource).filter((r) => usable(d, r))
-      const all = whole(d, st)
-      if (!list(on).length || (st.NotResource && !all.length)) continue
-      const [sure, unsure] = [false, true].map((isConditional) => list(deniesOf[action]).map(([, s]) => s).filter((s) => !!conditionOf(s) === isConditional))
-      const denied = sure.flatMap((s) => whole(d, s, true))
-      const open = all.filter((t) => !denied.includes(t))
-      // 남은 종류를 모두 막는 조건부 Deny가 있으면 그 조건에 달렸다
-      const against = unsure.filter((s) => whole(d, s, true).some((t) => open.includes(t)))
-      const isHeld = open.every((t) => against.some((s) => whole(d, s, true).includes(t)))
-      // 버킷 쪽 ARN을 모두 막아도 S3 액세스 포인트로는 될 수 있다. 액세스 포인트가 있는지는 읽지 않으므로 조건부로 본다.
-      if (open.length && open.every((t) => t.includes(':accesspoint'))) maybe.set(action, condition ?? UNSURE)
-      else if (open.length && isHeld) maybe.set(action, against.reduce((all, s) => bothConditions(all, s.Condition), condition))
-      else if (open.length) conditional ? maybe.set(action, condition) : anywhere.add(action)
-      // 적힌 대상마다, 그 안의 아무 이름 하나가 Deny에 걸리지 않으면 되는 것이다
-      const isDenied = (by, one) => by.some((s) => s.NotResource ? !list(s.NotResource).some((x) => arnOverlap(x, one)) : list(s.Resource).some((x) => arnOverlap(x, one)))
-      for (const r of st.NotResource ? [] : on.filter((r) => !/^\*+$/.test(r))) {
-        const bound = bind(r)
-        if (/\$\{aws:username\}/i.test(r) && !arn.includes(':user/')) continue // Role에는 사용자 이름이 없어 아무 대상과도 맞지 않는다
-        if (!isDenied(sure, someName(bound))) partly.set(action, (conditional || bound.includes('${') || isDenied(unsure, someName(bound))) && (partly.get(action) ?? true))
-      }
-      const service = action.split(':')[0]
-      const level = d?.level ?? 'Unknown'
-      const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
-      if (!groups.has(same)) groups.set(same, { service, level, resources: list(on), except: !!st.NotResource, conditional, condition, actions: [] })
-      groups.get(same).actions.push(action.split(':')[1])
-      scoped.set(action, [...list(scoped.get(action)), groups.get(same)])
-    }
-  }
   /** 이 대상에 닿는가: true | 'cond'(모르는 변수가 있음) | false */
   const reaches = (r, target) => {
     const bound = bind(r)
@@ -222,6 +192,47 @@ export async function permissions(client, arn) {
     const hits = resources.map((r) => reaches(r, target))
     const hit = hits.includes(true) ? true : hits.includes('cond') ? 'cond' : false
     return except ? (hit === 'cond' ? 'cond' : !hit) : hit
+  }
+  /** 이 대상을 막는 Deny가 있는가: true | 'cond'(조건이 맞을 때만) | false */
+  const deniedBy = (statements, target) => {
+    const hits = statements.map((s) => ({ s, on: applies(list(s.NotResource ?? s.Resource), !!s.NotResource, target) })).filter((x) => x.on)
+    return hits.some((x) => x.on === true && !conditionOf(x.s)) ? true : hits.length > 0 && 'cond'
+  }
+  /** 이 대상이 가리키는 이름 하나. 계정 번호 자리가 *면 이 계정을 본다. */
+  const oneOf = (r) => someName(fields(r).map((f, i) => i === 4 && f === '*' ? arn.split(':')[4] : f).join(':'))
+  for (const st of list(policy.Statement)) {
+    if (st.Effect !== 'Allow') continue
+    const condition = conditionOf(st)
+    const conditional = !!condition
+    for (const action of list(st.Action)) {
+      const d = await details(action)
+      const on = st.NotResource ?? list(st.Resource).filter((r) => usable(d, r))
+      const all = whole(d, st)
+      if (!list(on).length || (st.NotResource && !all.length)) continue
+      const against = list(deniesOf[action]).map(([, s]) => s)
+      const denied = against.filter((s) => !conditionOf(s)).flatMap((s) => whole(d, s, true))
+      const open = all.filter((t) => !denied.includes(t))
+      // 남은 종류를 모두 막는 조건부 Deny가 있으면 그 조건에 달렸다
+      const held = against.filter(conditionOf).map((s) => ({ s, types: whole(d, s, true) })).filter((h) => h.types.length)
+      const isHeld = open.every((t) => t.includes(':accesspoint') || held.some((h) => h.types.includes(t)))
+      // 버킷 쪽 ARN을 모두 막아도 S3 액세스 포인트로는 될 수 있다. 액세스 포인트가 있는지는 읽지 않으므로 조건부로 본다.
+      if (open.length && open.every((t) => t.includes(':accesspoint'))) maybe.set(action, condition ?? UNSURE)
+      else if (open.length && isHeld) maybe.set(action, { ...condition, Deny: Object.assign({}, ...held.map((h) => keysOf(h.s))) })
+      else if (open.length) conditional ? maybe.set(action, condition) : anywhere.add(action)
+      // 적힌 대상마다, 그 안의 아무 이름 하나가 Deny에 걸리지 않으면 되는 것이다
+      for (const r of st.NotResource ? [] : on.filter((r) => !/^\*+$/.test(r))) {
+        const bound = bind(r)
+        if (/\$\{aws:username\}/i.test(r) && !arn.includes(':user/')) continue // Role에는 사용자 이름이 없어 아무 대상과도 맞지 않는다
+        const blocked = deniedBy(against, oneOf(bound))
+        if (blocked !== true) partly.set(action, (conditional || bound.includes('${') || blocked === 'cond') && (partly.get(action) ?? true))
+      }
+      const service = action.split(':')[0]
+      const level = d?.level ?? 'Unknown'
+      const same = JSON.stringify([service, level, !!st.NotResource, on, condition])
+      if (!groups.has(same)) groups.set(same, { service, level, resources: list(on), except: !!st.NotResource, conditional, condition, actions: [] })
+      groups.get(same).actions.push(action.split(':')[1])
+      scoped.set(action, [...list(scoped.get(action)), groups.get(same)])
+    }
   }
   const scopes = (action) => list(scoped.get(action))
   /** 이 대상에 적용되는 허용과 Deny: { allowed: [{ condition, on }], against: [{ condition, on }] }. 조건 없이 막혀 있으면 allowed가 빈다. */
@@ -237,18 +248,12 @@ export async function permissions(client, arn) {
     const { allowed, against } = ruling(action, target)
     return allowed.length ? allowed.map(({ condition, on }) => on === 'cond' || against.length ? { ...condition, ...UNSURE } : condition) : null
   }
-  /** 대상을 정하지 않고 이 작업이 되는가: true | 'cond' | false. 모든 대상을 막는 Deny는 allows(action)에 나오지 않아 따로 본다. */
-  const does = async (action) => {
-    const conditions = allows(action)
-    const d = await details(action)
-    const against = conditions ? list(deniesOf[action]).map(([, s]) => s).filter((s) => whole(d, s, true).length === (d?.templates.length || 1)) : []
-    if (!conditions || against.some((s) => !conditionOf(s))) return false
-    return against.length || conditions.every(Boolean) ? 'cond' : true
-  }
+  /** 대상을 정하지 않고 이 작업이 되는가: true | 'cond' | false */
+  const does = (action) => anywhere.has(action) || partly.get(action) === false || ((maybe.has(action) || partly.has(action)) && 'cond')
   /** 이 작업들을 다 할 수 있는 묶음만 남긴다. 조건이 붙어야 되는 작업이 하나라도 있으면 조건부다. */
-  const doableOf = async (table) => (await Promise.all(table.map(async (row) => ({ ...row, each: await Promise.all(row.needs.map(does)) }))))
+  const doableOf = (table) => table.map((row) => ({ ...row, each: row.needs.map(does) }))
     .filter((row) => row.each.every(Boolean)).map(({ each, ...row }) => ({ ...row, conditional: !!row.isUnsure || each.includes('cond') }))
-  const runs = await doableOf(RUNS), reuses = await doableOf(REUSES)
+  const runs = doableOf(RUNS), reuses = doableOf(REUSES)
   /** 이 Role을 넘겨서 실행할 수 있는 서비스: [{ service, conditional }] */
   const passTo = (role) => {
     const mine = runs.filter((r) => trustsService(role, r.service))
@@ -272,6 +277,6 @@ export async function permissions(client, arn) {
   const some = new Set([...anywhere, ...maybe.keys()])
   const only = ESCALATE.filter((a) => !anywhere.has(a) && maybe.has(a))
   const ifCondition = !admin && ((some.size > total * 0.9 && some.has('iam:AttachRolePolicy')) || only.length)
-    ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))] : null
+    ? [...new Set((only.length ? only : [...maybe.keys()]).flatMap((a) => Object.values(maybe.get(a)).flatMap(Object.keys)))].filter((k) => k !== PARTLY) : null
   return { can, passTo, reuse, allows, scopes, anywhere, maybe, partly, broad, admin, ifCondition, denies }
 }

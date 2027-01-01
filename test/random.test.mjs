@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { permissions } from '../permissions.mjs'
 
-const POLICIES = 500
+const POLICIES = Number(process.env.POLICIES ?? 500)
 const list = (v) => (v == null ? [] : Array.isArray(v) ? v : [v])
 // 늘 같은 정책이 나오게 씨앗을 고정한다
-let state = 1
+let state = Number(process.env.SEED ?? 1)
 const random = (n) => { state = (state * 1103515245 + 12345) & 0x7fffffff; return (state >> 8) % n }
 const pick = (from) => from[random(from.length)]
 const some = (from) => Array.from({ length: 1 + random(2) }, () => pick(from))
@@ -14,6 +14,8 @@ const some = (from) => Array.from({ length: 1 + random(2) }, () => pick(from))
 const ID = '111122223333', PASS = 'iam:PassRole'
 const role = (name) => `arn:aws:iam::${ID}:role/${name}`
 const TARGETS = ['ab', 'ac', 'xb', 'abb', 'zz'].map(role)
+// 대상을 정하지 않은 답을 확인할 때 보는 이름들
+const LETTERS = ['a', 'b', 'z'], ANYONE = [1, 2, 3].reduce((all) => [...all, ...all.flatMap((x) => LETTERS.map((l) => x + l))], LETTERS).map(role)
 const PATTERNS = ['*', ...['*', 'a*', '*b', 'ab', 'a?', 'ab*'].map(role), 'arn:aws:iam::*:role/a*']
 const SERVICES = ['ec2', 'lambda', 'ecs-tasks'].map((s) => `${s}.amazonaws.com`)
 const CONTEXTS = SERVICES.flatMap((s) => ['true', 'false', undefined].flatMap((mfa) => ['us-east-1', 'us-west-2', 'eu-west-1'].map((region) =>
@@ -27,7 +29,9 @@ const makeCondition = () => Object.fromEntries(Array.from({ length: random(3) },
 const makeStatement = (Effect) => ({ Effect, Action: PASS, [random(5) ? 'Resource' : 'NotResource']: some(PATTERNS), Condition: makeCondition() })
 const makeMany = (Effect, n) => Array.from({ length: n }, () => makeStatement(Effect))
 
-const glob = (pattern, text) => new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.')}$`).test(text)
+const made = new Map()
+const toRegExp = (pattern) => new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.')}$`)
+const glob = (pattern, text) => (made.get(pattern) ?? made.set(pattern, toRegExp(pattern)).get(pattern)).test(text)
 const isMet = (condition, context) => Object.entries(condition).every(([op, keys]) => Object.entries(keys).every(([key, want]) => {
   const value = context[key], isNot = op.includes('Not')
   if (value === undefined) return isNot || op.endsWith('IfExists')
@@ -52,10 +56,15 @@ test('무작위 정책에서 되는 권한을 안 된다고 하거나, 조건부
     const identity = [...makeMany('Allow', 1 + random(2)), ...makeMany('Deny', random(3))]
     const boundary = random(2) ? [...makeMany('Allow', 1 + random(2)), ...makeMany('Deny', random(2))] : undefined
     const p = await permissions(clientOf(identity, boundary), role('me'))
+    const truthOf = (arn, c) => isAllowed(identity, arn, c) && (!boundary || isAllowed(boundary, arn, c))
+    const can = p.anywhere.has(PASS) || p.partly.get(PASS) === false ? 'yes' : p.maybe.has(PASS) || p.partly.has(PASS) ? 'cond' : 'no'
+    const about = JSON.stringify({ identity, boundary })
+    if (can === 'no') assert.ok(!ANYONE.some((arn) => CONTEXTS.some((c) => truthOf(arn, c))), `되는 대상이 있는데 없다고 함: ${about}`)
+    if (can === 'yes') assert.ok(ANYONE.some((arn) => CONTEXTS.every((c) => truthOf(arn, c))), `조건 없이 되는 대상이 없는데 있다고 함: ${about}`)
     for (const arn of TARGETS) {
-      const truth = CONTEXTS.map((c) => ({ service: c['iam:PassedToService'], isAllowed: isAllowed(identity, arn, c) && (!boundary || isAllowed(boundary, arn, c)) }))
+      const truth = CONTEXTS.map((c) => ({ service: c['iam:PassedToService'], isAllowed: truthOf(arn, c) }))
       const check = (answer, isSure, of, what) => {
-        const message = `${what} ${arn} ${JSON.stringify({ identity, boundary })}`
+        const message = `${what} ${arn} ${about}`
         if (!answer) assert.ok(!of.some((t) => t.isAllowed), `되는데 안 된다고 함: ${message}`)
         if (isSure) assert.ok(of.every((t) => t.isAllowed), `조건부인데 늘 된다고 함: ${message}`)
       }
