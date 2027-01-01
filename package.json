@@ -22,6 +22,7 @@
     "permissions.mjs",
     "routes.mjs",
     "store.mjs",
+    "summary.mjs",
     "trust.mjs",
     "text.json",
     "text.mjs",

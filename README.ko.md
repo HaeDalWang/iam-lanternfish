@@ -34,9 +34,14 @@ node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast
 # 조직 정책(SCP·RCP)이 막은 것까지 계산: 조직의 관리 계정이나 위임받은 계정의 프로필을 따로 준다
 node iam-lanternfish.mjs --profiles prod,staging,security --org-profile management --regions ap-northeast-2,us-east-1
 
+# 자동으로 돌리기: 지난 점검에 없던 높은 위험이 있으면 종료 코드 2로 끝남
+node iam-lanternfish.mjs --profiles prod --regions ap-northeast-2 --fail-on new-high
+
 # 옵션 전체
 node iam-lanternfish.mjs --help
 ```
+
+매일 자동으로 점검하려면 [정해진 시간에 자동으로 돌리기](docs/scheduled-runs.ko.md)를 보세요. 종료 코드의 뜻과 GitHub Actions 예시가 있습니다.
 
 끝나면 결과 파일 경로와 여는 명령이 출력됩니다. 프로필 하나가 실패해도 나머지는 읽고, 어느 프로필이 왜 실패했는지 끝에 알려 줍니다. 언어는 컴퓨터의 언어를 따릅니다. 한국어면 한국어, 나머지는 영어입니다. `--lang ko`나 화면 위쪽에서 바꿀 수 있습니다.
 
@@ -73,6 +78,7 @@ node iam-lanternfish.mjs --help
 | --- | --- |
 | `map.html` | 사람이 보는 결과입니다. 외부 요청을 하지 않습니다. |
 | `findings.json` | AI 에이전트나 스크립트에서 읽는 결과입니다. 위험도는 `high`·`medium`·`low`이고 문구는 한국어(`ko`)와 영어(`en`)가 같이 들어 있습니다. |
+| `summary.md` | 짧은 요약입니다. 계정 번호는 뒤 4자리만 나옵니다. |
 | `map.json` | 전체 데이터입니다. |
 
 ## 얼마나 정확한가요

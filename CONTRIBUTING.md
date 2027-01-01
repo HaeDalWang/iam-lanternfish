@@ -33,6 +33,7 @@ Comments, test names, and demo output are in Korean; `text.json` has every messa
 | `acme-pairs` | Tests only. Policies with a different condition for each target. |
 | `acme-team`, `acme-listed`, `acme-manager` | Tests only. An organization with SCPs and RCPs attached to its OUs and accounts. `acme-manager` is the management account, so pass `--org-profile acme-manager`. |
 | `acme-large` | 450 generated Roles, to measure how long a check takes. No test reads it. |
+| `acme-quiet` | Tests only. An account with nothing to flag, to test the exit codes. |
 
 To look at a test account on the screen (`XDG_CACHE_HOME` keeps the made-up policies out of your real cache):
 

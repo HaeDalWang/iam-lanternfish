@@ -14,6 +14,7 @@ import { commandsFor } from './commands.mjs'
 import { hasConditions, hasRcp, mayDeny, readOrganization, saveOrganization } from './organization.mjs'
 import { list } from './permissions.mjs'
 import { openStore, saveAccount } from './store.mjs'
+import { summaryOf } from './summary.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
 import { getCollectClient, loadCollectConfigs } from '@actsecurity/iam-lens'
 
@@ -24,6 +25,7 @@ const OPTIONS = {
   out: { type: 'string', default: 'out' },
   lang: { type: 'string', default: '' },
   demo: { type: 'boolean', default: false },
+  'fail-on': { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
 }
 // 옵션을 읽다가 난 오류도 고른 언어로 알려야 해서 먼저 찾아 둔다
@@ -46,10 +48,15 @@ function options() {
   }
 }
 const opt = options()
+/** 종료 코드. 1은 점검을 돌리지 못한 것이다. */
+const EXIT = { found: 2, notRead: 3 }
+const [, onlyNew, failLevel] = opt['fail-on']?.match(/^(new-)?(high|medium|low)$/) ?? []
 // 예시 화면. 가상 회사의 계정을 읽는다. 지난 점검으로 잘못 비교되지 않게 결과 폴더도 따로 쓴다.
 if (opt.demo) Object.assign(opt, { profiles: 'acme-prod,acme-shared', regions: 'ap-northeast-2', 'org-profile': 'acme-manager', out: opt.out === OPTIONS.out.default ? 'iam-lanternfish-demo' : opt.out })
 if (opt.help) { console.log(say('cli.help', Object.fromEntries(Object.entries(OPTIONS).map(([k, o]) => [k, o.default])))[lang]); process.exit(0) }
 if (opt.lang && !LANGS.includes(opt.lang)) stop(seeHelp(say('cli.bad-value', { name: `--lang ${opt.lang}` })))
+// 빈 값도 잘못된 값이다. 자동으로 돌릴 때 변수가 비어 있으면 늘 통과하게 된다
+if (opt['fail-on'] !== undefined && !failLevel) stop(seeHelp(say('cli.bad-value', { name: `--fail-on ${opt['fail-on']}` })))
 const names = (text) => text.split(',').map((s) => s.trim()).filter(Boolean)
 const run = promisify(execFile)
 const day = 864e5
@@ -398,12 +405,25 @@ const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600
 write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length, blocked: blocked.length }, findings, blocked, fixFirst, commands }, null, 1))
 const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, blocked, fixFirst, compute, principals, hops, commands }
 write('map.json', JSON.stringify(map))
+write('summary.md', summaryOf(map, lang))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
 console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])
 if (blocked.length) console.log(say('cli.blocked', { n: blocked.length })[lang])
 if (!orgProfile) console.log(say('cli.org-off')[lang])
 for (const s of skipped) console.log(say(s.reason ? 'cli.skipped-failed' : 'cli.skipped', s)[lang])
 for (const n of notRead) console.log(say('cli.not-read', n)[lang])
-console.log(say('cli.files', { html: join(dir, 'map.html'), json: join(dir, 'findings.json') })[lang])
+console.log(say('cli.files', { html: join(dir, 'map.html'), json: join(dir, 'findings.json'), summary: join(dir, 'summary.md') })[lang])
 const opener = { darwin: 'open', win32: 'explorer' }[process.platform] ?? 'xdg-open'
 console.log(say('cli.open', { command: `${opener} "${join(dir, 'map.html')}"` })[lang])
+
+// ---------- 종료 코드: 자동으로 돌릴 때 이것만 보고 판단한다 ----------
+if (failLevel) {
+  const isHit = (f) => rank[f.severity] <= rank[failLevel]
+  // 지난번 화면에 이 위험도로 나온 것만 아는 위험이다. 화면의 신규·해소와 달리 조직 정책이 느슨해져 생긴 것도 새 위험으로 센다.
+  // 한 번 더 알리는 것은 괜찮지만 한 번도 안 알리면 안 된다.
+  const hits = findings.filter((f) => isHit(f) && !(onlyNew && prev?.findings.some((o) => o.id === f.id && isHit(o))))
+  if (onlyNew && !prev) console.log(say('cli.fail-first')[lang])
+  // 못 읽은 것이 있으면 위험이 없다고 할 수 없다. 둘 다면 찾은 위험이 먼저다.
+  process.exitCode = hits.length ? EXIT.found : notRead.length ? EXIT.notRead : 0
+  console.log(say(hits.length ? 'cli.fail-found' : notRead.length ? 'cli.fail-not-read' : 'cli.fail-none', { n: hits.length || notRead.length, option: `--fail-on ${opt['fail-on']}`, code: process.exitCode })[lang])
+}

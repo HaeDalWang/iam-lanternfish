@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 
 const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PATHS = '555566667777', UNTRUSTED = '666677778888', OTHER = '999900001111', PAIRS = '121234345656', PARTNER = '777788889999', MONITORING = '888877776666'
-const MANAGER = '101010101010', TEAM = '131313131313', LISTED = '141414141414', LARGE = '151515151515'
+const MANAGER = '101010101010', TEAM = '131313131313', LISTED = '141414141414', LARGE = '151515151515', QUIET = '161616161616'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
@@ -149,6 +149,10 @@ export function accounts(step) {
     'acme-other': pathsLab(OTHER, { passes: 'other-' }),
     'acme-pairs': pairsLab(),
     ...organizationLab(),
+    // 위험이 하나도 없고 모두 읽히는 계정. DEMO_QUIET이 medium이나 high면 그만큼 위험한 Role이 된다.
+    'acme-quiet': { id: QUIET, trail: {}, ec2: {}, config: { [REGION]: { lambda: [], ecs: [] } }, iam: account(QUIET, { roles: [
+      { name: 'web', trusts: [service('ec2'), ...(process.env.DEMO_QUIET === 'high' ? [trust({ AWS: '*' })] : [])], last: 1, inline: [process.env.DEMO_QUIET ? allow('s3:GetObject') : allow('s3:GetObject', 'arn:aws:s3:::acme-web/*')] },
+    ] }) },
     'acme-large': { id: LARGE, config: {}, trail: {}, ec2: {}, iam: account(LARGE, { roles: manyRoles() }) },
   }
 }
