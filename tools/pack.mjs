@@ -25,6 +25,17 @@ const REPLACED = {
 // 저장하는 코드는 명령을 만들어 store.mjs의 가짜 창구에 넘기기만 한다. AWS에 보내지 않는다.
 const AWS_SDK = { '@aws-sdk/client-iam': 'export class IAMClient {}\nexport class GetAccountAuthorizationDetailsCommand {}\nexport class ListPolicyTagsCommand {}\n' }
 
+const MIT = (author) => `MIT License
+
+Copyright (c) ${author}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+`
+
 const packageOf = (name) => JSON.parse(read(join(modules, name, 'package.json')))
 function entryOf(name) {
   const { exports, main } = packageOf(name), entry = exports?.['.']?.import ?? main
@@ -75,7 +86,15 @@ for (const name of own.files.filter((name) => name.endsWith('.mjs'))) {
 }
 const packages = [...new Set([...copied].map((file) => file.split('/').slice(0, file.startsWith('@') ? 2 : 1).join('/')))].sort()
 if (packages.includes('@actsecurity/iam-data')) cpSync(join(modules, '@actsecurity/iam-data/data'), join(out, 'lib/@actsecurity/iam-data/data'), { recursive: true })
-for (const name of packages) for (const file of readdirSync(join(modules, name)).filter((f) => /licen[cs]e|notice/i.test(f))) cpSync(join(modules, name, file), join(out, 'lib', name, file))
+for (const name of packages) {
+  const notices = readdirSync(join(modules, name)).filter((f) => /licen[cs]e|notice/i.test(f))
+  for (const file of notices) cpSync(join(modules, name, file), join(out, 'lib', name, file))
+  if (notices.length) continue
+  // 라이선스 파일 없이 package.json에만 적어 둔 꾸러미. MIT만 대신 적을 수 있다.
+  const { license, author } = packageOf(name)
+  if (license !== 'MIT' || !author) throw new Error(`${name}의 라이선스 파일이 없다. lib/에 무엇을 남길지 정해야 한다`)
+  write(join(out, 'lib', name, 'LICENSE.txt'), `${name} ships no license file. Its package.json declares MIT and names this author.\n\n${MIT(author.name ?? author)}`)
+}
 
 if (packages.some((name) => /^@(aws-sdk|smithy)\//.test(name))) throw new Error(`AWS SDK가 다시 딸려 왔다. 새로 생긴 import를 tools/pack.mjs에서 끊어야 한다: ${packages.join(', ')}`)
 const home = ({ repository }) => (repository.url ?? repository).replace(/^git\+|\.git$/g, '').replace('ssh://git@', 'https://')
@@ -95,7 +114,8 @@ The files come from the packages of the same version on npm. What was changed wh
 
 The copies are made by \`tools/pack.mjs\` in ${home(own)}, which also holds the source of iam-lanternfish itself (AGPL-3.0-or-later).
 `)
-const { private: _, scripts, devDependencies, files, ...manifest } = own
+// 라이브러리는 lib/에 담았으므로 dependencies를 뺀다
+const { private: _, scripts, dependencies, files, ...manifest } = own
 write(join(out, 'package.json'), JSON.stringify({ ...manifest, files: [...files, 'lib'] }, null, 2) + '\n')
 const [{ filename, size, unpackedSize, entryCount }] = JSON.parse(execSync(`npm pack --json --ignore-scripts --pack-destination "${dist}"`, { cwd: out, encoding: 'utf8' }))
 console.log(`${join('dist', filename)}: ${entryCount} files, ${(size / 1e6).toFixed(1)}MB (${(unpackedSize / 1e6).toFixed(1)}MB installed), ${packages.length} packages copied`)

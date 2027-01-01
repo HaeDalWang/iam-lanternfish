@@ -20,7 +20,7 @@ const size = readdirSync(modules, { recursive: true }).map((f) => statSync(join(
 console.log(`설치 크기: ${size.toFixed(1)}MB`)
 assert.ok(size < 40, '설치 크기는 40MB 아래여야 한다')
 assert.deepEqual(readdirSync(modules).filter((f) => !f.startsWith('.')), ['iam-lanternfish'], '다른 패키지를 더 설치하지 않는다')
-for (const name of readdirSync(join(installed, 'lib/@actsecurity')).filter((n) => n !== 'log')) assert.ok(readdirSync(join(installed, 'lib/@actsecurity', name)).some((f) => /licen[cs]e/i.test(f)), `${name}의 라이선스 파일`)
+for (const name of readdirSync(join(installed, 'lib/@actsecurity'))) assert.ok(readdirSync(join(installed, 'lib/@actsecurity', name)).some((f) => /licen[cs]e/i.test(f)), `${name}의 라이선스 파일`)
 
 const before = readdirSync(installed)
 // npx가 부르는 것과 같은 이름으로 빈 폴더에서 돌린다

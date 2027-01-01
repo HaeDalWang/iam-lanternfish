@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
-import { fakeAws, start } from '../demo/run.mjs'
+import { fakeAws, run, start } from '../demo/run.mjs'
 
 const out = () => ['--out', mkdtempSync(join(tmpdir(), 'iam-lanternfish-test-'))]
 /** 오류 스택이 아니라 한 줄로 알려야 한다 */
@@ -60,6 +60,11 @@ test('--demo는 AWS CLI 없이 예시 화면을 만들고, 실제 점검이 쓰�
   assert.deepEqual(accounts.map((a) => a.alias).sort(), ['acme-prod', 'acme-shared'])
   assert.ok(findings.length > 0 && Object.values(organization.accounts).every((s) => s === 'applied'))
   assert.ok(!existsSync(join(home, 'cache')))
+  // 같은 폴더를 써도 예시 화면과 실제 점검을 서로 비교하지 않는다
+  const real = run(join(home, 'out'))
+  assert.equal(real.changes, undefined)
+  start(['--demo', '--out', join(home, 'out')], env)
+  assert.equal(run(join(home, 'out')).changes.since, basename(real.dir))
   // 마지막 줄은 그대로 붙여 넣으면 결과가 열리는 명령이다
   assert.match(r.stdout.trim().split('\n').at(-1), /^열기: (open|xdg-open|explorer) ".*map\.html"$/)
 })

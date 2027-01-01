@@ -40,7 +40,7 @@
     "compare": "node tools/compare.mjs",
     "coverage": "node tools/coverage.mjs"
   },
-  "devDependencies": {
+  "dependencies": {
     "@actsecurity/iam-collect": "0.1.244",
     "@actsecurity/iam-data": "0.22.202612301",
     "@actsecurity/iam-lens": "0.1.214"

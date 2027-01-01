@@ -340,8 +340,10 @@ if (isOrgApplied) {
 // ---------- 3. 쓰기 ----------
 const rank = { high: 0, medium: 1, low: 2 }
 findings.sort((a, b) => rank[a.severity] - rank[b.severity] || a.id.localeCompare(b.id))
-const prevDir = readdirSync(outRoot).sort().filter((d) => join(outRoot, d) < dir && existsSync(join(outRoot, d, 'findings.json'))).at(-1)
-const prev = prevDir && JSON.parse(readFileSync(join(outRoot, prevDir, 'findings.json')))
+const resultIn = (d) => JSON.parse(readFileSync(join(outRoot, d, 'findings.json')))
+// 같은 폴더에 예시 화면을 만든 적이 있어도 실제 점검은 실제 점검끼리 비교한다
+const prevDir = readdirSync(outRoot).sort().findLast((d) => join(outRoot, d) < dir && existsSync(join(outRoot, d, 'findings.json')) && !!resultIn(d).demo === opt.demo)
+const prev = prevDir && resultIn(prevDir)
 // 한국어만 있던 때의 결과도 비교할 수 있게 지금 이름으로 바꾼다
 const OLD = { 높음: 'high', 중간: 'medium', 낮음: 'low', '조건 없음': 'open', '조건 있음': 'conditional' }
 if (prev) prev.findings = prev.findings.map((f) => ({ ...f, severity: OLD[f.severity] ?? f.severity, id: f.id.replace(/(?<=\|)조건 [없있]음$/, (k) => OLD[k]) }))
@@ -388,7 +390,7 @@ for (const p of principals) {
 }
 
 const limits = [...(Object.values(orgStates).includes('unknown') ? ['scp'] : []), 'resource-policy', 'unconditional', 'paths', 'reuse', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
-const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, organization, limits }
+const head = { generatedAt: new Date().toISOString(), demo: opt.demo || undefined, lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, organization, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
 write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length, blocked: blocked.length }, findings, blocked, commands }, null, 1))
