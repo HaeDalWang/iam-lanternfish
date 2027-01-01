@@ -34,7 +34,7 @@ node iam-lanternfish.mjs --demo
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
 ```
 
-It ends by printing the command that opens the result. To include organization policies, add `--org-profile` with a profile of your organization's management or delegated account. The other options are in `--help`. To check every day, see [Run it on a schedule](docs/scheduled-runs.md).
+It ends by printing the command that opens the result. To include organization policies, add `--org-profile` with a profile of your organization's management or delegated administrator account. The other options are in `--help`. To check every day, see [Run it on a schedule](docs/scheduled-runs.md).
 
 ## Why I built this
 
@@ -62,14 +62,14 @@ I have responded to a security incident. It taught me how delicate that work is.
 
 This tool fits when you want to see the paths to admin, and what to fix first, without a server or a graph database. In these cases another tool fits better.
 
-| Tool | Best when you want to | Last code change |
+| Tool | Best when you want to | Last commit on the default branch |
 | --- | --- | --- |
 | [AWSHound](https://github.com/AWSHound/AWSHound) | See AWS attack paths in BloodHound. It accounts for Deny, permission boundaries, and SCPs | 2026-08-18 |
-| [cloud-audit](https://github.com/gebalamariusz/cloud-audit) | Check the settings of 25 AWS services, not only IAM, and get commands and Terraform to fix them | 2026-10-14 |
+| [cloud-audit](https://github.com/gebalamariusz/cloud-audit) | Check the settings of 25 AWS services, not only IAM, and get commands and Terraform to fix them | 2026-09-08 |
 | [pathbreak-audit](https://github.com/pathbreak-io/pathbreak-audit) | Scan one account for risky permissions from the command line and get suggestions for what to remove | 2026-12-29 |
-| [PMapper](https://github.com/nccgroup/PMapper) | Generate a privilege escalation graph as an SVG | 2024-08-02 |
-| [awspx](https://github.com/ReversecLabs/awspx) | Explore permission relationships in a web UI (requires Docker) | 2022-10-04 |
-| [Cartography](https://github.com/cartography-cncf/cartography) | Collect non-IAM assets alongside IAM into Neo4j | 2027-01-01 |
+| [PMapper](https://github.com/nccgroup/PMapper) | Generate a privilege escalation graph as an SVG | 2022-02-03 |
+| [awspx](https://github.com/ReversecLabs/awspx) | Explore permission relationships in a web UI (requires Docker) | 2021-08-25 |
+| [Cartography](https://github.com/cartography-cncf/cartography) | Collect non-IAM assets alongside IAM into Neo4j | 2026-12-31 |
 | [iam-lens](https://github.com/act-security-labs/iam-lens) | Check individual requests from the command line (iam-lanternfish uses it to calculate permissions) | 2026-12-26 |
 | [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | Use an official AWS tool to check who can access a specific resource | Run by AWS |
 

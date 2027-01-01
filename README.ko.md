@@ -34,7 +34,7 @@ node iam-lanternfish.mjs --demo
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
 ```
 
-끝나면 결과를 여는 명령이 나옵니다. 조직 정책까지 보려면 조직의 관리 계정이나 위임받은 계정의 프로필을 `--org-profile`로 더합니다. 나머지 옵션은 `--help`에 있습니다. 매일 자동으로 점검하는 방법은 [정해진 시간에 자동으로 돌리기](docs/scheduled-runs.ko.md)에 있습니다.
+끝나면 결과를 여는 명령이 나옵니다. 조직 정책까지 보려면 조직의 관리 계정이나 위임된 관리자 계정의 프로필을 `--org-profile`로 더합니다. 나머지 옵션은 `--help`에 있습니다. 매일 자동으로 점검하는 방법은 [정해진 시간에 자동으로 돌리기](docs/scheduled-runs.ko.md)에 있습니다.
 
 ## 왜 만들었나요
 
@@ -45,16 +45,16 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 - 누가 관리자가 될 수 있는지, 어디부터 고치면 되고 그러면 경로가 몇 개 끊기는지
 - 외부 계정이나 GitHub Actions 같은 외부 로그인(OIDC)으로 누가 들어올 수 있는지
 - 누가 데이터를 전부 내려받거나 비밀값을 읽을 수 있는지, 그 사용자나 Role이 탈취되면 무엇이 가능한지
-- 위험한 Role을 멈추는 명령과 되돌리는 명령. 보여 주기만 하고 실행하지 않습니다
+- 위험한 Role을 못 쓰게 막는 명령과 되돌리는 명령. 보여 주기만 하고 실행하지 않습니다
 - 지난 점검 뒤로 새로 생긴 위험과 해소된 위험, 오래된 액세스 키
 
 ## 얼마나 믿을 수 있나요
 
-- **공개된 권한 상승 경로:** [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)의 AWS 경로 93개를 가상 계정에서 모두 찾습니다. 그중 37개는 읽지 않는 설정에 달려 있어 "조건이 맞을 때만"으로 나옵니다(`npm run coverage`, [어떻게 셌는지](docs/how-it-works.ko.md#공개된-경로와-비교)).
+- **공개된 권한 상승 경로:** [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)의 AWS 경로 93개를 가상 계정에서 모두 찾습니다. 그중 37개는 이 도구가 읽지 않는 설정에 따라 달라져 "조건이 맞을 때만"으로 나옵니다(`npm run coverage`, [어떻게 셌는지](docs/how-it-works.ko.md#공개된-경로와-비교)).
 - **권한 계산:** 실제 계정 하나에서 AWS 정책 시뮬레이터와 372건을 비교했고 모두 같았습니다(2026-12-31, `npm run compare`). 조건이 붙은 권한은 비교에서 빠집니다.
 - **못 읽은 것은 숨기지 않습니다.** "조회 실패"로 적고, 정책을 못 읽은 Role은 가장 높은 위험도로 올립니다.
 
-**경로가 안 나왔다고 안전한 것은 아닙니다.** 버킷·KMS 키 정책은 아직 반영하지 않습니다. 서로 다른 계정 2개 이상, AWS Config로 읽는 Lambda·ECS, EKS 클러스터, SCP·RCP는 실제 계정에서 확인하지 못했습니다. 전체 목록은 [아직 못 하는 것](docs/guide.ko.md#아직-못-하는-것)에 있습니다.
+**경로가 안 나왔다고 안전한 것은 아닙니다.** 버킷·KMS 키 정책은 아직 반영하지 않습니다. 여러 계정(2개 이상)을 잇는 경로, AWS Config로 읽는 Lambda·ECS, EKS 클러스터, SCP·RCP는 실제 계정에서 확인하지 못했습니다. 전체 목록은 [아직 못 하는 것](docs/guide.ko.md#아직-못-하는-것)에 있습니다.
 
 **결과 폴더 `out/`에는 계정의 공격 경로가 그대로 들어 있습니다.** 커밋하거나 공개 링크로 올리지 마세요([보안](docs/guide.ko.md#보안)).
 
@@ -62,14 +62,14 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 
 서버나 그래프 데이터베이스 없이 관리자까지 가는 길과 먼저 고칠 곳을 보고 싶다면 이 도구가 맞습니다. 이런 경우에는 다른 도구가 더 맞습니다.
 
-| 도구 | 이런 경우에 맞습니다 | 코드의 마지막 변경 |
+| 도구 | 이런 경우에 맞습니다 | 기본 브랜치의 마지막 커밋 |
 | --- | --- | --- |
 | [AWSHound](https://github.com/AWSHound/AWSHound) | BloodHound에서 AWS 공격 경로를 보고 싶을 때. Deny, 권한 경계, SCP까지 계산합니다 | 2026-08-18 |
-| [cloud-audit](https://github.com/gebalamariusz/cloud-audit) | IAM뿐 아니라 25개 AWS 서비스의 설정을 점검하고 고치는 명령과 Terraform까지 받고 싶을 때 | 2026-10-14 |
+| [cloud-audit](https://github.com/gebalamariusz/cloud-audit) | IAM뿐 아니라 25개 AWS 서비스의 설정을 점검하고 고치는 명령과 Terraform까지 받고 싶을 때 | 2026-09-08 |
 | [pathbreak-audit](https://github.com/pathbreak-io/pathbreak-audit) | 계정 하나의 위험한 권한을 명령줄에서 훑고 줄일 권한을 제안받고 싶을 때 | 2026-12-29 |
-| [PMapper](https://github.com/nccgroup/PMapper) | 권한 상승 그래프를 SVG로 만들고 싶을 때 | 2024-08-02 |
-| [awspx](https://github.com/ReversecLabs/awspx) | 웹 화면에서 권한 관계를 탐색하고 싶을 때 (Docker 필요) | 2022-10-04 |
-| [Cartography](https://github.com/cartography-cncf/cartography) | IAM 외 자산까지 Neo4j에 모으고 싶을 때 | 2027-01-01 |
+| [PMapper](https://github.com/nccgroup/PMapper) | 권한 상승 그래프를 SVG로 만들고 싶을 때 | 2022-02-03 |
+| [awspx](https://github.com/ReversecLabs/awspx) | 웹 화면에서 권한 관계를 탐색하고 싶을 때 (Docker 필요) | 2021-08-25 |
+| [Cartography](https://github.com/cartography-cncf/cartography) | IAM 외 자산까지 Neo4j에 모으고 싶을 때 | 2026-12-31 |
 | [iam-lens](https://github.com/act-security-labs/iam-lens) | 요청 하나하나를 명령줄에서 확인하고 싶을 때 (iam-lanternfish도 권한 계산에 씁니다) | 2026-12-26 |
 | [IAM Access Analyzer](https://docs.aws.amazon.com/IAM/latest/UserGuide/what-is-access-analyzer.html) | AWS 공식 도구로 특정 리소스에 누가 접근할 수 있는지 확인할 때 | AWS가 운영 |
 
@@ -77,6 +77,6 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 
 ## 기여와 라이선스
 
-AWS 계정이 없어도 새 판정을 만들고 시험할 수 있습니다. [CONTRIBUTING.md](CONTRIBUTING.md)(영어)를 보세요. 이 도구가 위험한 것을 놓쳤다면 [비공개로 신고](SECURITY.md)해 주세요.
+AWS 계정이 없어도 새 탐지 규칙을 만들고 시험할 수 있습니다. [CONTRIBUTING.md](CONTRIBUTING.md)(영어)를 보세요. 이 도구가 위험한 것을 놓쳤다면 [비공개로 신고](SECURITY.md)해 주세요.
 
 AGPL-3.0-or-later입니다. 권한 계산에 쓰는 `iam-lens`와 `iam-collect`가 AGPL이기 때문입니다. npm 패키지에는 이 라이브러리들 가운데 실제로 쓰는 파일만 들어 있고, 버전과 소스 위치, 바꾼 점은 패키지 안의 `lib/SOURCES.md`에 있습니다.

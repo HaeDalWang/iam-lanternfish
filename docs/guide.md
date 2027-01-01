@@ -49,7 +49,7 @@ You can run the same comparison on your own account. It prints only counts and m
 
 ## What it does not do yet
 
-- SCPs and RCPs are included only when you pass `--org-profile` with a profile of your organization's management or delegated account. Without it, permissions they block may still appear as allowed. This has been tested only with made-up data, not in a real organization.
+- SCPs and RCPs are included only when you pass `--org-profile` with a profile of your organization's management or delegated administrator account. Without it, permissions they block may still appear as allowed. This has been tested only with made-up data, not in a real organization.
 - Does not account for resource policies such as those on buckets or KMS keys. Access allowed only through resource policies is omitted.
 - Privilege escalation detection follows the 93 paths at pathfinding.cloud as of 2026-12-31. Paths published later, or never published, are missed.
 - Resources such as CloudFormation stacks, CodeBuild projects, and SageMaker notebooks are not read. Whoever can change or run them is shown as gaining every Role that trusts that service, "only when conditions match", so harmless ones are shown too.
