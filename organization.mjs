@@ -103,13 +103,26 @@ const forPrincipal = (document, arn, org) => ({ ...document, Statement: list(doc
   // iam-lens(0.1.214)의 principalCan은 Principal이 없는 Deny를 아무에게도 걸리지 않는 것으로 본다. SCP에는 Principal을 적지 않는다.
   return [{ Principal: '*', ...withCondition(st, filterCondition(st.Condition, (op, key) => !isWho(key) || holds(op, key, st.Condition[op][key], arn, org) === undefined)) }]
 }) })
+const allowsAll = (st) => st.Effect === 'Allow' && !st.Condition && list(st.Action).includes('*') && list(st.Resource).includes('*')
+/**
+ * 모두 허용하는 층(FullAWSAccess)은 아무것도 좁히지 않는다. 층마다 모든 작업을 펼쳐 계산하면 몇 배 느려지므로 한 층으로 줄인다.
+ * Deny는 어느 층에 있어도 같다.
+ */
+function simplified(levels) {
+  const statements = levels.flatMap((l) => l.policies.flatMap((p) => list(p.policy.Statement)))
+  const narrow = levels.filter((l) => !l.policies.some((p) => list(p.policy.Statement).some(allowsAll)))
+  const denies = { Version: '2012-10-17', Statement: statements.filter((st) => st.Effect === 'Deny') }
+  if (!denies.Statement.length) return narrow
+  const [first = { orgIdentifier: levels[0].orgIdentifier, policies: [{ name: 'all', policy: ALLOW_ALL.document }] }, ...rest] = narrow
+  return [{ ...first, policies: [...first.policies, { name: 'denies', policy: denies }] }, ...rest]
+}
 /** iam-lens의 client를 감싸, 조직 정책에서 이 사용자·Role에 걸리는 문장만 보여 준다 */
 export function clientFor(client, arn) {
   const narrowed = (method) => async (account) => {
     if (arn.includes(':role/aws-service-role/')) return [] // Service-Linked Role에는 적용되지 않는다
     const org = await client.getOrgIdForAccount(arn.split(':')[4])
-    return (await client[method](account)).map((level) => ({ ...level,
-      policies: level.policies.map((p) => ({ ...p, policy: forPrincipal(p.policy.policyDocument ?? p.policy, arn, org) })) }))
+    return simplified((await client[method](account)).map((level) => ({ ...level,
+      policies: level.policies.map((p) => ({ ...p, policy: forPrincipal(p.policy.policyDocument ?? p.policy, arn, org) })) })))
   }
   return Object.create(client, Object.fromEntries(['getScpHierarchyForAccount', 'getRcpHierarchyForAccount'].map((m) => [m, { value: narrowed(m) }])))
 }

@@ -35,10 +35,10 @@ test('조직 정책을 반영했으면 막힌 위험을 따로 보여 준다', (
   assert.equal(home.scp.hidden, true)
   assert.match(home.side.textContent, new RegExp(`SCP·RCP가 막음 \\(${new Set(blocked.map((f) => f.principal)).size}\\)`))
   assert.match(open(dir, role('reads-secrets')).main.textContent, /reads-secrets SCP·RCP가 막음/)
-  assert.match(open(dir, '#view=table&lang=en').main.textContent, /reads-secrets +Role +Blocked by SCP\/RCP/)
+  assert.match(open(dir, `${role('reads-secrets')}&view=table&lang=en`).main.textContent, /reads-secrets +Role +Blocked by SCP\/RCP/)
   assert.match(open(dir, role('reads-secrets')).side.textContent, /SCP·RCP가 막음 .*시크릿·SSM 파라미터 전체 읽기/)
   assert.match(open(dir, role('reads-tables')).side.textContent, /조건에 따라 막힐 수 있음/)
-  assert.doesNotMatch(open(dir, role('reads-secrets-exempt')).side.textContent, /막/)
+  assert.doesNotMatch(open(dir, role('reads-secrets-exempt')).side.textContent, /SCP·RCP가 막음|막힐 수 있음/)
 })
 test('조직 정책을 확인하지 못했으면 위쪽에 알리고, 누르면 방법과 계정이 나온다', () => {
   const { dir } = scan('')

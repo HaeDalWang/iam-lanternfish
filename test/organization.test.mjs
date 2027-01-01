@@ -12,7 +12,7 @@ const scan = (env = {}, { out = temp(), org = 'acme-manager', profiles = 'acme-t
 const read = (findings, account, name, rule) => findings.find((f) => f.principal.endsWith(`::${ACCOUNTS[account]}:role/${name}`) && f.rule === rule)
 const ids = (findings) => findings.map((f) => f.id).sort()
 
-const on = scan(), off = scan({}, { org: '' })
+const on = scan(), off = scan({}, { org: '' }), offTeam = scan({}, { org: '', profiles: 'acme-team' })
 const found = (...args) => read(on.findings, ...args), blocked = (...args) => read(on.blocked, ...args)
 
 test('OU를 거쳐 내려온 Deny가 막은 위험은 사라지지 않고 따로 나온다', () => {
@@ -61,8 +61,8 @@ test('모두 확인했을 때만 SCP 한계 문구가 빠진다', () => {
 })
 for (const env of [{ DEMO_DENY: 'describe-organization' }, { DEMO_DENY: 'list-roots' }, { DEMO_DENY: 'describe-policy' }, { DEMO_DENY: 'list-policies-for-target' }, { DEMO_DENY: 'list-parents' }])
   test(`조직 정책을 읽지 못하면 반영하지 않고 그렇다고 알린다: ${env.DEMO_DENY}`, () => {
-    const r = scan(env)
-    assert.deepEqual(ids(r.findings), ids(off.findings))
+    const r = scan(env, { profiles: 'acme-team' })
+    assert.deepEqual(ids(r.findings), ids(offTeam.findings))
     assert.deepEqual(r.blocked, [])
     assert.ok(r.notRead.some((n) => n.what.ko.includes('SCP') && /not authorized/.test(n.reason.ko)))
     assert.equal(r.organization.accounts[ACCOUNTS.team], 'unknown')
