@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-01T06:42:23.094Z",
+ "generatedAt": "2027-01-01T06:53:30.832Z",
  "lang": "ko",
  "accounts": [
   {
@@ -44,7 +44,14 @@
     "text": {
      "ko": "시크릿·SSM 파라미터 전체 읽기",
      "en": "Reads all secrets and SSM parameters"
-    }
+    },
+    "actions": [
+     "secretsmanager:GetSecretValue",
+     "ssm:GetParameter",
+     "ssm:GetParameters",
+     "ssm:GetParametersByPath",
+     "ssm:GetParameterHistory"
+    ]
    },
    {
     "id": "power-secrets|arn:aws:iam::111122223333:role/web-server|",
@@ -58,7 +65,11 @@
     "evidence": {
      "ko": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
      "en": "Attached compute: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
-    }
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters"
+    ]
    },
    {
     "id": "power-secrets|arn:aws:iam::111122223333:role/support-readonly|",
@@ -68,7 +79,13 @@
     "text": {
      "ko": "시크릿·SSM 파라미터 전체 읽기",
      "en": "Reads all secrets and SSM parameters"
-    }
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters",
+     "ssm:GetParametersByPath",
+     "ssm:GetParameterHistory"
+    ]
    },
    {
     "id": "power-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
@@ -78,7 +95,13 @@
     "text": {
      "ko": "시크릿·SSM 파라미터 전체 읽기",
      "en": "Reads all secrets and SSM parameters"
-    }
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters",
+     "ssm:GetParametersByPath",
+     "ssm:GetParameterHistory"
+    ]
    },
    {
     "id": "power-secrets|arn:aws:iam::444455556666:role/ci-runner|",
@@ -92,7 +115,11 @@
     "evidence": {
      "ko": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)",
      "en": "Attached compute: ci-1 (i-0a1b2c3d4e5f60004)"
-    }
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters"
+    ]
    },
    {
     "id": "power-secrets|arn:aws:iam::444455556666:role/old-jenkins|",
@@ -102,7 +129,10 @@
     "text": {
      "ko": "시크릿·SSM 파라미터 전체 읽기",
      "en": "Reads all secrets and SSM parameters"
-    }
+    },
+    "actions": [
+     "ssm:GetParameter"
+    ]
    }
   ]
  },
@@ -137,7 +167,7 @@
   }
  ],
  "changes": {
-  "since": "2027-01-01T064158",
+  "since": "2027-01-01T065313",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -470,7 +500,10 @@
    "evidence": {
     "ko": "연결된 컴퓨트: order-events",
     "en": "Attached compute: order-events"
-   }
+   },
+   "actions": [
+    "secretsmanager:GetSecretValue"
+   ]
   },
   {
    "id": "trust-eks|arn:aws:iam::111122223333:role/log-shipper|arn:aws:iam::111122223333:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE",
@@ -650,7 +683,14 @@
    "text": {
     "ko": "시크릿·SSM 파라미터 전체 읽기",
     "en": "Reads all secrets and SSM parameters"
-   }
+   },
+   "actions": [
+    "secretsmanager:GetSecretValue",
+    "ssm:GetParameter",
+    "ssm:GetParameters",
+    "ssm:GetParametersByPath",
+    "ssm:GetParameterHistory"
+   ]
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/web-server|",
@@ -664,7 +704,11 @@
    "evidence": {
     "ko": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
     "en": "Attached compute: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
-   }
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters"
+   ]
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/support-readonly|",
@@ -674,7 +718,13 @@
    "text": {
     "ko": "시크릿·SSM 파라미터 전체 읽기",
     "en": "Reads all secrets and SSM parameters"
-   }
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters",
+    "ssm:GetParametersByPath",
+    "ssm:GetParameterHistory"
+   ]
   },
   {
    "id": "power-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
@@ -684,7 +734,13 @@
    "text": {
     "ko": "시크릿·SSM 파라미터 전체 읽기",
     "en": "Reads all secrets and SSM parameters"
-   }
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters",
+    "ssm:GetParametersByPath",
+    "ssm:GetParameterHistory"
+   ]
   },
   {
    "id": "power-secrets|arn:aws:iam::444455556666:role/ci-runner|",
@@ -698,7 +754,11 @@
    "evidence": {
     "ko": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)",
     "en": "Attached compute: ci-1 (i-0a1b2c3d4e5f60004)"
-   }
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters"
+   ]
   },
   {
    "id": "power-secrets|arn:aws:iam::444455556666:role/old-jenkins|",
@@ -708,7 +768,10 @@
    "text": {
     "ko": "시크릿·SSM 파라미터 전체 읽기",
     "en": "Reads all secrets and SSM parameters"
-   }
+   },
+   "actions": [
+    "ssm:GetParameter"
+   ]
   }
  ],
  "commands": {

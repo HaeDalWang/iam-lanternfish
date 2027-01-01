@@ -1,6 +1,6 @@
 // 조직 정책(SCP·RCP). 가상 조직: 루트 → workloads OU → payments OU → acme-team, 루트 → acme-listed(허용 목록), 관리 계정 acme-manager
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -45,6 +45,8 @@ test('일부만 막힌 위험에는 무엇이 막혔는지 남는다', () => {
   const admin = found('team', 'function-admin', 'power-escalate')
   assert.ok(!found('team', 'function-admin', 'power-admin') && admin.partlyBlocked.some((f) => f.rule === 'power-admin'))
   assert.equal(found('team', 'reads-messages', 'power-data').partlyBlocked, undefined)
+  const parameters = found('team', 'reads-parameters', 'power-secrets')
+  assert.deepEqual([parameters.actions, parameters.partlyBlocked[0].actions], [['ssm:GetParameter'], ['ssm:GetParameter', 'ssm:GetParameterHistory']])
 })
 test('바깥 계정이 들어오는 것을 막을 수 있는 RCP가 있으면 그렇다고 적는다', () => {
   assert.equal(found('team', 'partner', 'trust-external').mayBeBlocked, true)
@@ -106,6 +108,10 @@ test('SCP를 확인했다 못 했다 하는 사이에 신규나 해소로 잘못
   scan({}, { out, org: '' })
   const applied = scan({}, { out })
   assert.deepEqual([applied.changes.added, applied.changes.resolved.map((f) => f.id)], [[], []])
+  // 한 계정만 못 읽어도 그 계정으로 가는 경로가 신규로 나오지 않는다
+  const part = scan({ DEMO_ORG_DENY: ACCOUNTS.team }, { out })
+  assert.deepEqual([part.changes.added, part.changes.resolved], [[], []])
+  rmSync(part.dir, { recursive: true })
   // 정말로 없어진 위험은 조직 정책을 못 읽은 점검에서도 해소로 나온다
   const gone = { ...read(off.findings, 'manager', 'admin', 'power-admin'), id: 'key-old|arn:aws:iam::101010101010:user/gone|', rule: 'key-old' }
   writeFileSync(join(applied.dir, 'findings.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(applied.dir, 'findings.json'))), findings: [...applied.findings, gone] }))

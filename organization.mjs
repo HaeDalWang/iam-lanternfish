@@ -11,6 +11,13 @@ const ALLOW_ALL = 'p-not-checked-RCPFullAWSAccess'
 /** 모두 허용하는 정책. SCP에는 Principal을 적을 수 없고 RCP에는 적어야 한다. */
 const allowAll = (type) => ({ Version: '2012-10-17', Statement: [{ Effect: 'Allow', ...(type === 'rcps' && { Principal: '*' }), Action: '*', Resource: '*' }] })
 
+/** 조건 값은 따옴표 없이 숫자나 true로 적혀 있을 수 있다. 비교할 수 있게 글자로 바꾼다. */
+const parsed = (content) => {
+  const document = JSON.parse(content), text = (v) => Array.isArray(v) ? v.map(String) : String(v)
+  for (const st of list(document.Statement)) for (const keys of Object.values(st.Condition ?? {})) for (const key of Object.keys(keys)) keys[key] = text(keys[key])
+  return document
+}
+
 /**
  * 계정마다 루트까지의 OU와 거기 붙은 정책을 읽는다. aws는 organizations 명령 하나를 보내는 함수, each는 여러 개를 동시에 하는 함수다.
  * 한 계정에 걸리는 정책을 하나라도 못 읽으면 그 계정은 failed에 넣는다. 일부만 반영하면 실제로는 막힌 것과 아닌 것이 섞인다.
@@ -27,7 +34,7 @@ export async function readOrganization(aws, each, ids) {
     if (!isOn(type)) { policies[type].set(ALLOW_ALL, allowAll(type)); return [ALLOW_ALL] }
     const { Policies } = await aws('list-policies-for-target', '--target-id', target, '--filter', TYPES[type])
     await Promise.all(Policies.map((p) => once(p.Id, async () =>
-      policies[type].set(p.Id, JSON.parse((await aws('describe-policy', '--policy-id', p.Id)).Policy.Content)))))
+      policies[type].set(p.Id, parsed((await aws('describe-policy', '--policy-id', p.Id)).Policy.Content)))))
     return Policies.map((p) => p.Id)
   })
   const parentOf = (child) => once(`parent ${child}`, async () => (await aws('list-parents', '--child-id', child)).Parents[0].Id)

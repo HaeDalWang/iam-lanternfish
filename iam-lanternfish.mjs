@@ -296,11 +296,12 @@ async function calculateWith(org, name, options) {
 const withoutOrg = await calculate('iam-collect')
 let isOrgApplied = Object.values(orgStates).includes('applied')
 // 늘 막는 것만 넣은 결과를 보여 준다. 조건에 따라 막는 정책까지 넣으면 되는 위험이 사라진다.
-let result = withoutOrg
+let result = withoutOrg, strictest
 if (isOrgApplied) try {
   result = await calculateWith(org, 'org', { onlyAlways: true })
+  strictest = hasConditions(org) ? await calculateWith(org, 'org-all', { onlyAlways: false }) : result // 막는 조건이 모두 맞았을 때
   // 계산하지 못한 연결은 막힌 것처럼 보인다. 하나라도 있으면 조직 정책을 반영하지 않는다.
-  const failed = result.notRead.find((n) => !withoutOrg.notRead.some((o) => o.what.ko === n.what.ko && o.account === n.account))
+  const failed = [...result.notRead, ...strictest.notRead].find((n) => !withoutOrg.notRead.some((o) => o.what.ko === n.what.ko && o.account === n.account))
   if (failed) throw told(failed.reason)
 } catch (e) {
   notRead.push({ account: orgProfile, what: say('miss.org'), reason: why(e) })
@@ -312,18 +313,17 @@ const { principals, hops, findings, raw } = result
 notRead.push(...result.notRead)
 const accountOf = (f) => f.principal.split(':')[4]
 const isSameRisk = (f, g) => f.principal === g.principal && (f.rule === g.rule || (ADMIN_RULES.includes(f.rule) && ADMIN_RULES.includes(g.rule)))
-const isSameFinding = (f, g) => f.id === g.id && JSON.stringify(f.evidence) === JSON.stringify(g.evidence)
+const isSameFinding = (f, g) => f.id === g.id && JSON.stringify([f.evidence, f.actions]) === JSON.stringify([g.evidence, g.actions])
 /** 조직 정책이 없었으면 위험이었을 것 */
 const blocked = isOrgApplied ? withoutOrg.findings.filter((f) => !findings.some((g) => isSameRisk(f, g))) : []
 if (isOrgApplied) {
   // 일부만 막혀 남은 위험에는 조직 정책이 없었으면 무엇이었을지 적는다
   for (const f of withoutOrg.findings.filter((f) => !blocked.includes(f) && !findings.some((g) => isSameFinding(f, g)))) {
     const left = findings.find((g) => g.id === f.id) ?? findings.find((g) => isSameRisk(f, g))
-    ;(left.partlyBlocked ??= []).push({ rule: f.rule, text: f.text, evidence: f.evidence })
+    ;(left.partlyBlocked ??= []).push({ rule: f.rule, text: f.text, evidence: f.evidence, actions: f.actions })
   }
-  const all = hasConditions(org) ? await calculateWith(org, 'org-all', { onlyAlways: false }) : result
   // 막는 조건이 모두 맞아도 그대로 남거나 여전히 조건 없이 관리자가 되면 막히지 않는 것이다
-  const stays = (f) => all.findings.some((g) => isSameFinding(f, g) || (isSameRisk(f, g) && ['power-admin', 'power-raise', 'power-escalate'].includes(g.rule)))
+  const stays = (f) => strictest.findings.some((g) => isSameFinding(f, g) || (isSameRisk(f, g) && ['power-admin', 'power-raise', 'power-escalate'].includes(g.rule)))
   const ENTER = { 'trust-anyone': 'sts:assumerole', 'trust-external': 'sts:assumerole', 'trust-external-cond': 'sts:assumerole', 'trust-github': 'sts:assumerolewithwebidentity', 'trust-oidc': 'sts:assumerolewithwebidentity', 'trust-eks': 'sts:assumerolewithwebidentity' }
   for (const f of findings) if (!stays(f) || (ENTER[f.rule] && mayDeny(org, accountOf(f), ENTER[f.rule]))) f.mayBeBlocked = true
 }
@@ -341,15 +341,19 @@ const own = new Set(accounts.map((a) => a.id))
 const same = (f) => own.has(accountOf(f)) && prev.accounts.some((a) => a.id === accountOf(f))
 /** 조직 정책을 반영하지 않았을 때의 위험 */
 const plainOf = ({ findings, organization }) => [...findings.filter((f) => !organization?.added.includes(f.id)), ...list(organization?.removed)]
-// 지난번과 이번 중 한 번만 조직 정책을 반영한 계정은 둘 다 반영하지 않은 결과로 비교한다. 그러지 않으면 정책 때문에 생기고 없어진 것이 변화로 보인다.
-const isSameBasis = (f) => (prev.organization?.accounts[accountOf(f)] ?? 'unknown') === orgStates[accountOf(f)]
+// 지난번과 이번에 조직 정책을 반영한 계정이 다르면 둘 다 반영하지 않은 결과로 비교한다. 그러지 않으면 정책 때문에 생기고 없어진 것이 변화로 보인다.
+// 계정을 넘는 경로는 다른 계정의 정책에도 달려 있어서, 한 계정만 달라도 모두 그렇게 비교한다.
+const isSameBasis = prev?.accounts.every(({ id }) => !own.has(id) || (prev.organization?.accounts[id] ?? 'unknown') === orgStates[id])
 const isIn = (all, f) => all.some((o) => o.id === f.id)
-const isNew = (f) => isSameBasis(f) ? !isIn(prev.findings, f) : isIn(withoutOrg.findings, f) && !isIn(plainOf(prev), f)
-const isGone = (o) => !isIn(isSameBasis(o) ? [...findings, ...blocked] : withoutOrg.findings, o)
+// 조직 정책 때문에 다른 이름으로 남은 위험(관리자 → IAM 변경)은 원래 위험이 새로 생겼을 때만 신규다
+const isNew = (f) => !isIn(isSameBasis ? prev.findings : plainOf(prev), f)
+  && (isIn(withoutOrg.findings, f) || withoutOrg.findings.some((g) => g.principal === f.principal && !isIn(plainOf(prev), g)))
+// 조직 정책이 막은 것은 해소가 아니라 따로 보여 준다
+const isGone = (o) => !isIn(withoutOrg.findings, o) && !isIn(findings, o)
   // 이번에 키를 못 읽었으면 지난 키 위험이 없어졌다고 볼 수 없다
   && !(o.rule === 'key-old' && lost[accountOf(o)]?.has('keys')) && !(o.rule === 'key-root' && lost[accountOf(o)]?.has('root-key'))
 const changes = prev && { since: prevDir, added: findings.filter((f) => same(f) && isNew(f)).map((f) => f.id),
-  resolved: [...prev.findings.filter(isSameBasis), ...plainOf(prev).filter((o) => !isSameBasis(o))].filter((o) => same(o) && isGone(o)) }
+  resolved: (isSameBasis ? prev.findings : plainOf(prev)).filter((o) => same(o) && isGone(o)) }
 const organization = { asked: !!orgProfile, accounts: orgStates, hasRcp: isOrgApplied && hasRcp(org),
   // 다음 점검이 조직 정책 없이 비교할 수 있게, 정책 때문에 달라진 것을 남긴다
   added: findings.filter((f) => !isIn(withoutOrg.findings, f)).map((f) => f.id), removed: withoutOrg.findings.filter((f) => !isIn(findings, f)) }

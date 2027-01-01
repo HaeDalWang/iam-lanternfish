@@ -302,6 +302,9 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
       const cause = text ?? (['raise', 'admin-cond'].includes(w) ? raised[p.arn] : undefined)
       const [usual, exposed] = LEVEL[w] ?? ['medium', 'high']
       add(!onlyIf && (attached.length || open) ? exposed : usual, `power-${w}`, cause || servers ? joined([cause, servers].filter(Boolean), ' · ') : undefined, '')
+      // 이 가운데 무엇이 되는지는 문구에 없어서 따로 적는다
+      const any = { secrets: SECRETS, escalate: ESCALATE }[w]?.filter((a) => perms.get(p.arn).anywhere.has(a))
+      if (any) findings.at(-1).actions = any
     }
     if (p.path) add(attached.length || open ? 'high' : 'medium', 'path-admin', say(p.path.some((h) => h.conditional) ? 'evidence.steps-cond' : 'evidence.steps', { n: p.path.length }), '')
     for (const t of p.trusts) {
