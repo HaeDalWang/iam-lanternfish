@@ -384,10 +384,16 @@ function pairsLab() {
   const on = (name, type) => ({ name, trusts: [service(type)], use: ['AdministratorAccess'], last: 1 })
   const to = (...names) => ({ StringEquals: { 'iam:PassedToService': names.map((n) => `${n}.amazonaws.com`) } })
   const runs = allow(['ec2:RunInstances', 'lambda:CreateFunction', 'lambda:InvokeFunction'])
+  const mfa = { Bool: { 'aws:MultiFactorAuthPresent': 'true' } }
+  const notFrom = (name) => deny('iam:PutRolePolicy', '*', { StringNotLike: { 'aws:PrincipalArn': role(name) } })
+  const recentDeny = (name) => deny('iam:PutRolePolicy', role(name), { NumericGreaterThanIfExists: { 'aws:MultiFactorAuthAge': '3600' } })
   return {
     id: PAIRS,
     iam: account(PAIRS, {
-      policies: [{ name: 'tasks-only', versions: [[allow(['ec2:*', 'ecs:*']), allow('iam:PassRole', '*', { StringLike: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } })]] }],
+      policies: [{ name: 'tasks-only', versions: [[allow(['ec2:*', 'ecs:*']), allow('iam:PassRole', '*', { StringLike: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } })]] },
+        { name: 'server-only', versions: [[allow(['ec2:*', 'lambda:*']), allow('iam:PassRole', role('server-*'))]] },
+        { name: 'all-but-roles', versions: [[allBut('iam:*', role('*'))]] },
+        { name: 'ec2-wildcard', versions: [[allow(['ec2:*', 'lambda:*']), allow('iam:PassRole', '*', { StringLike: { 'iam:PassedToService': 'ec2.*' } })]] }],
       roles: [
         on('server-admin', 'ec2'), on('ecsInstanceRole-admin', 'ec2'), on('task-admin', 'ecs-tasks'), on('function-admin', 'lambda'),
         { name: 'ecs-full', trusts: [service('backup')], use: ['AmazonECS_FullAccess'], last: 1 },
@@ -396,10 +402,23 @@ function pairsLab() {
         // Role마다 넘길 수 있는 서비스가 다르다. 맞게 짝지은 것과 엇갈린 것.
         only('passes-right', runs, allow('iam:PassRole', role('server-admin'), to('ec2')), allow('iam:PassRole', role('function-admin'), to('lambda'))),
         only('passes-crossed', runs, allow('iam:PassRole', role('server-admin'), to('lambda')), allow('iam:PassRole', role('function-admin'), to('ec2'))),
+        only('denied-crossed', runs, allow('iam:PassRole', [role('server-admin'), role('function-admin')]), deny('iam:PassRole', role('server-admin'), to('lambda')), deny('iam:PassRole', role('function-admin'), to('ec2'))),
+        only('denied-right', runs, allow('iam:PassRole', [role('server-admin'), role('function-admin')]), deny('iam:PassRole', role('server-admin'), to('ec2')), deny('iam:PassRole', '*', { StringNotEquals: to('ec2', 'ecs-tasks').StringEquals })),
         // 같은 대상에 서비스만 다르면 둘 다 된다
         only('passes-both', runs, allow('iam:PassRole', '*', to('ec2')), allow('iam:PassRole', '*', to('lambda'))),
         // 한 문장이 빼놓은 대상을 다른 문장이 허용해서, 합치면 제한이 없다
         only('two-halves', allow('iam:PutRolePolicy', role('unrelated')), allBut('iam:PutRolePolicy', role('unrelated'))),
+        // 권한 경계와 일부만 겹치면 겹치는 대상은 된다. 경계가 빼놓은 종류는 안 된다.
+        { ...only('capped-partly', runs, allow('iam:PassRole', role('*-admin'))), boundary: 'server-only' },
+        { ...only('capped-no-roles', allow('iam:PutRolePolicy')), boundary: 'all-but-roles' },
+        // Deny 둘의 조건 값이 와일드카드로만 겹친다. 둘 다 피하는 경우가 있으므로 안전하다고 하면 안 된다.
+        only('two-denies', allow('iam:PutRolePolicy'), notFrom('x-*'), notFrom('x-a*')),
+        only('same-exception', allBut('iam:PutRolePolicy', role('unrelated')), { ...allBut('iam:PutRolePolicy', role('unrelated')), Effect: 'Deny', Condition: { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } } }),
+        only('many-denies', allow('*'), ...Array.from({ length: 12 }, (_, i) => deny('*', '*', { StringEquals: { 'aws:RequestedRegion': `region-${i}` }, Bool: { 'aws:SecureTransport': 'false' } }))),
+        only('deny-beats-condition', allow('iam:PutRolePolicy', '*', mfa), deny('iam:PutRolePolicy')),
+        // 권한 경계가 더 넓은 와일드카드로 허용해도 겹치는 만큼은 된다
+        { ...only('capped-by-wildcard', runs, allow('iam:PassRole', '*', to('ec2'))), boundary: 'ec2-wildcard' },
+        only('same-condition', allow('iam:PutRolePolicy', [role('same-condition'), role('unrelated')]), recentDeny('same-condition'), recentDeny('unrelated')),
         only('one-half', allow('iam:PutRolePolicy', role('unrelated'))),
         only('unrelated', allow('ec2:DescribeInstances')),
       ],

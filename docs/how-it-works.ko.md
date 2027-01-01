@@ -32,7 +32,7 @@ flowchart LR
 
 **대상 제한 없음**은 `Resource`가 `*`일 때만이 아닙니다. 그 계정(또는 한 리전)의 같은 종류 리소스를 전부 가리키는 ARN(예: `arn:aws:iam::111122223333:role/*`)과, 그 종류를 전부 빼지는 않은 `NotResource`도 같게 봅니다.
 
-조건은 그 조건이 적힌 문장의 대상에만 적용합니다. 예를 들어 AWS 관리형 정책 `AmazonECS_FullAccess`는 모든 Role을 ECS 작업에 넘길 수 있지만 EC2에는 이름이 `ecsInstanceRole`로 시작하는 Role만 넘길 수 있습니다. `iam-lens`는 이런 두 문장을 하나로 합치므로, 대상과 조건의 짝이 바뀌지 않을 때만 합치게 고쳐서 씁니다(`permissions.mjs`).
+조건은 그 조건이 적힌 문장의 대상에만 적용합니다. 예를 들어 AWS 관리형 정책 `AmazonECS_FullAccess`는 모든 Role을 ECS 작업에 넘길 수 있지만, EC2에는 이름이 `ecsInstanceRole`로 시작하는 Role만 넘길 수 있습니다. `iam-lens`는 이런 두 문장을 하나로 합쳐 버려서, 문장을 합치고 겹치고 빼는 세 가지 계산을 `permissions.mjs`에서 바꿔 씁니다. 조건부 `Deny`가 있거나 정책과 권한 경계의 대상이 일부만 겹치면 "조건이 맞을 때만"으로 봅니다. `npm test`는 무작위로 만든 정책 500개에서 이 계산을 문장 하나하나를 직접 평가한 답과 비교합니다.
 
 그 작업을 쓸 수 없는 리소스에 적힌 권한은 뺍니다(예: 버킷 하나를 대상으로 적은 `s3:ListAllMyBuckets`). SCP·RCP와 버킷·KMS 키 같은 리소스 정책은 반영하지 않습니다.
 

@@ -72,7 +72,7 @@ const concrete = (pattern) => fields(pattern).map((f, i) => (f === '*' ? { 1: pa
 
 /** 이 도구의 답: 'yes' | 'no' | 'conditional' */
 function ours(p, action, resource) {
-  const conditions = resource === '*' ? (p.anywhere.has(action) ? [undefined] : p.allows(action)?.filter(Boolean)) : p.allows(action, resource)
+  const conditions = resource === '*' ? (p.anywhere.has(action) ? [undefined] : p.maybe.has(action) ? [p.maybe.get(action)] : p.allows(action)?.filter(Boolean)) : p.allows(action, resource)
   return !conditions?.length ? 'no' : conditions.every(Boolean) ? 'conditional' : 'yes'
 }
 const known = new Map()

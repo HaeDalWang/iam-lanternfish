@@ -32,7 +32,7 @@ The tool calculates actually allowed actions rather than relying on strings writ
 
 **No target restriction** does not only mean `Resource: *`. An ARN that covers every resource of that type in the account or in one region (for example `arn:aws:iam::111122223333:role/*`) counts the same. So does a `NotResource` that does not exclude the whole type.
 
-A condition applies only to the targets of the statement it is written in. For example, the AWS managed policy `AmazonECS_FullAccess` can pass any Role to ECS tasks, but only Roles whose names start with `ecsInstanceRole` to EC2. `iam-lens` merges two such statements into one, so the tool changes it to merge only when every target keeps its own condition (`permissions.mjs`).
+A condition applies only to the targets of the statement it is written in. For example, the AWS managed policy `AmazonECS_FullAccess` can pass any Role to ECS tasks, but only Roles whose names start with `ecsInstanceRole` to EC2. `iam-lens` merges two such statements into one, so `permissions.mjs` replaces its three steps that merge, intersect, and subtract statements. If a `Deny` has a condition, or the targets of a policy and a permissions boundary only partly overlap, the permission counts as "only when conditions match". `npm test` compares this calculation with a direct evaluation of every statement on 500 random policies.
 
 Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). SCPs, RCPs, and resource policies such as bucket or KMS key policies are not included.
 
