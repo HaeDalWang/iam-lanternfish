@@ -3,7 +3,8 @@
 // AWS 호출은 aws CLI의 읽기 명령뿐이다. 환경변수 값이 응답에 담기는 API(lambda list-functions,
 // ecs describe-task-definition)는 부르지 않는다.
 import { execFile } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
@@ -289,7 +290,8 @@ async function calculate(name) {
 /** 조직 정책까지 저장한 사본으로 다시 계산한다 */
 async function calculateWith(org, name, options) {
   const path = `iam-data-${name}`
-  cpSync(storage.path, path, { recursive: true })
+  // Node 22의 cpSync는 윈도우에서 경로에 한글이 있으면 프로세스가 죽는다
+  await cp(storage.path, path, { recursive: true })
   await saveOrganization(openStore({ ...storage, path }), org, options)
   return calculate(`iam-collect-${name}`)
 }
