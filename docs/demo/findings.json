@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-31T11:37:14.636Z",
+ "generatedAt": "2027-01-01T06:53:30.832Z",
  "lang": "ko",
  "accounts": [
   {
@@ -27,11 +27,116 @@
    }
   }
  ],
- "limits": [
-  {
-   "ko": "SCP·RCP는 반영하지 않음: 실제로는 막힌 권한이 가능하다고 나올 수 있음",
-   "en": "SCPs and RCPs are not applied: permissions they block may still appear as allowed"
+ "organization": {
+  "asked": true,
+  "accounts": {
+   "444455556666": "applied",
+   "111122223333": "applied"
   },
+  "hasRcp": false,
+  "added": [],
+  "removed": [
+   {
+    "id": "power-secrets|arn:aws:iam::111122223333:role/partner-support|",
+    "severity": "medium",
+    "rule": "power-secrets",
+    "principal": "arn:aws:iam::111122223333:role/partner-support",
+    "text": {
+     "ko": "시크릿·SSM 파라미터 전체 읽기",
+     "en": "Reads all secrets and SSM parameters"
+    },
+    "actions": [
+     "secretsmanager:GetSecretValue",
+     "ssm:GetParameter",
+     "ssm:GetParameters",
+     "ssm:GetParametersByPath",
+     "ssm:GetParameterHistory"
+    ]
+   },
+   {
+    "id": "power-secrets|arn:aws:iam::111122223333:role/web-server|",
+    "severity": "medium",
+    "rule": "power-secrets",
+    "principal": "arn:aws:iam::111122223333:role/web-server",
+    "text": {
+     "ko": "시크릿·SSM 파라미터 전체 읽기",
+     "en": "Reads all secrets and SSM parameters"
+    },
+    "evidence": {
+     "ko": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
+     "en": "Attached compute: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters"
+    ]
+   },
+   {
+    "id": "power-secrets|arn:aws:iam::111122223333:role/support-readonly|",
+    "severity": "medium",
+    "rule": "power-secrets",
+    "principal": "arn:aws:iam::111122223333:role/support-readonly",
+    "text": {
+     "ko": "시크릿·SSM 파라미터 전체 읽기",
+     "en": "Reads all secrets and SSM parameters"
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters",
+     "ssm:GetParametersByPath",
+     "ssm:GetParameterHistory"
+    ]
+   },
+   {
+    "id": "power-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
+    "severity": "medium",
+    "rule": "power-secrets",
+    "principal": "arn:aws:iam::111122223333:role/audit-no-files",
+    "text": {
+     "ko": "시크릿·SSM 파라미터 전체 읽기",
+     "en": "Reads all secrets and SSM parameters"
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters",
+     "ssm:GetParametersByPath",
+     "ssm:GetParameterHistory"
+    ]
+   },
+   {
+    "id": "power-secrets|arn:aws:iam::444455556666:role/ci-runner|",
+    "severity": "medium",
+    "rule": "power-secrets",
+    "principal": "arn:aws:iam::444455556666:role/ci-runner",
+    "text": {
+     "ko": "시크릿·SSM 파라미터 전체 읽기",
+     "en": "Reads all secrets and SSM parameters"
+    },
+    "evidence": {
+     "ko": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)",
+     "en": "Attached compute: ci-1 (i-0a1b2c3d4e5f60004)"
+    },
+    "actions": [
+     "ssm:GetParameter",
+     "ssm:GetParameters"
+    ]
+   },
+   {
+    "id": "power-secrets|arn:aws:iam::444455556666:role/old-jenkins|",
+    "severity": "medium",
+    "rule": "power-secrets",
+    "principal": "arn:aws:iam::444455556666:role/old-jenkins",
+    "text": {
+     "ko": "시크릿·SSM 파라미터 전체 읽기",
+     "en": "Reads all secrets and SSM parameters"
+    },
+    "actions": [
+     "ssm:GetParameter"
+    ]
+   }
+  ]
+ },
+ "limits": [
   {
    "ko": "버킷·KMS 키 같은 리소스 쪽 정책은 반영하지 않음: 거기서만 허용한 접근은 빠짐",
    "en": "Resource policies such as those on buckets and KMS keys are not applied: access allowed only there is missing"
@@ -62,14 +167,13 @@
   }
  ],
  "changes": {
-  "since": "2026-12-31T113710",
+  "since": "2027-01-01T065313",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
    "power-data|arn:aws:iam::111122223333:role/partner-support|",
    "trust-external|arn:aws:iam::111122223333:role/partner-support|arn:aws:iam::777788889999:root",
-   "power-config-secrets|arn:aws:iam::111122223333:role/partner-support|",
-   "power-secrets|arn:aws:iam::111122223333:role/partner-support|"
+   "power-config-secrets|arn:aws:iam::111122223333:role/partner-support|"
   ],
   "resolved": [
    {
@@ -106,7 +210,8 @@
   "principals": 30,
   "compute": 12,
   "high": 9,
-  "all": 40
+  "all": 34,
+  "blocked": 6
  },
  "findings": [
   {
@@ -241,8 +346,8 @@
     "en": "Access key older than 90 days"
    },
    "evidence": {
-    "ko": "…7Q2M, 만든 지 412일 · 마지막 사용 2026-12-30",
-    "en": "…7Q2M, 412 days old · Last used 2026-12-30"
+    "ko": "…7Q2M, 만든 지 412일 · 마지막 사용 2026-12-31",
+    "en": "…7Q2M, 412 days old · Last used 2026-12-31"
    }
   },
   {
@@ -384,16 +489,6 @@
    }
   },
   {
-   "id": "power-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
-   "severity": "medium",
-   "rule": "power-secrets",
-   "principal": "arn:aws:iam::111122223333:role/audit-no-files",
-   "text": {
-    "ko": "시크릿·SSM 파라미터 전체 읽기",
-    "en": "Reads all secrets and SSM parameters"
-   }
-  },
-  {
    "id": "power-secrets|arn:aws:iam::111122223333:role/order-events-lambda|",
    "severity": "medium",
    "rule": "power-secrets",
@@ -405,65 +500,10 @@
    "evidence": {
     "ko": "연결된 컴퓨트: order-events",
     "en": "Attached compute: order-events"
-   }
-  },
-  {
-   "id": "power-secrets|arn:aws:iam::111122223333:role/partner-support|",
-   "severity": "medium",
-   "rule": "power-secrets",
-   "principal": "arn:aws:iam::111122223333:role/partner-support",
-   "text": {
-    "ko": "시크릿·SSM 파라미터 전체 읽기",
-    "en": "Reads all secrets and SSM parameters"
-   }
-  },
-  {
-   "id": "power-secrets|arn:aws:iam::111122223333:role/support-readonly|",
-   "severity": "medium",
-   "rule": "power-secrets",
-   "principal": "arn:aws:iam::111122223333:role/support-readonly",
-   "text": {
-    "ko": "시크릿·SSM 파라미터 전체 읽기",
-    "en": "Reads all secrets and SSM parameters"
-   }
-  },
-  {
-   "id": "power-secrets|arn:aws:iam::111122223333:role/web-server|",
-   "severity": "medium",
-   "rule": "power-secrets",
-   "principal": "arn:aws:iam::111122223333:role/web-server",
-   "text": {
-    "ko": "시크릿·SSM 파라미터 전체 읽기",
-    "en": "Reads all secrets and SSM parameters"
    },
-   "evidence": {
-    "ko": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
-    "en": "Attached compute: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
-   }
-  },
-  {
-   "id": "power-secrets|arn:aws:iam::444455556666:role/ci-runner|",
-   "severity": "medium",
-   "rule": "power-secrets",
-   "principal": "arn:aws:iam::444455556666:role/ci-runner",
-   "text": {
-    "ko": "시크릿·SSM 파라미터 전체 읽기",
-    "en": "Reads all secrets and SSM parameters"
-   },
-   "evidence": {
-    "ko": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)",
-    "en": "Attached compute: ci-1 (i-0a1b2c3d4e5f60004)"
-   }
-  },
-  {
-   "id": "power-secrets|arn:aws:iam::444455556666:role/old-jenkins|",
-   "severity": "medium",
-   "rule": "power-secrets",
-   "principal": "arn:aws:iam::444455556666:role/old-jenkins",
-   "text": {
-    "ko": "시크릿·SSM 파라미터 전체 읽기",
-    "en": "Reads all secrets and SSM parameters"
-   }
+   "actions": [
+    "secretsmanager:GetSecretValue"
+   ]
   },
   {
    "id": "trust-eks|arn:aws:iam::111122223333:role/log-shipper|arn:aws:iam::111122223333:oidc-provider/oidc.eks.ap-northeast-2.amazonaws.com/id/EXAMPLED539D4633E53DE1B71EXAMPLE",
@@ -587,8 +627,8 @@
     "en": "Unused for 90 days or more"
    },
    "evidence": {
-    "ko": "마지막 사용 2026-06-04",
-    "en": "Last used 2026-06-04"
+    "ko": "마지막 사용 2026-06-05",
+    "en": "Last used 2026-06-05"
    }
   },
   {
@@ -601,8 +641,8 @@
     "en": "Unused for 90 days or more"
    },
    "evidence": {
-    "ko": "마지막 사용 2025-09-07",
-    "en": "Last used 2025-09-07"
+    "ko": "마지막 사용 2025-09-08",
+    "en": "Last used 2025-09-08"
    }
   },
   {
@@ -629,9 +669,109 @@
     "en": "Unused for 90 days or more"
    },
    "evidence": {
-    "ko": "마지막 사용 2025-12-06",
-    "en": "Last used 2025-12-06"
+    "ko": "마지막 사용 2025-12-07",
+    "en": "Last used 2025-12-07"
    }
+  }
+ ],
+ "blocked": [
+  {
+   "id": "power-secrets|arn:aws:iam::111122223333:role/partner-support|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::111122223333:role/partner-support",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "actions": [
+    "secretsmanager:GetSecretValue",
+    "ssm:GetParameter",
+    "ssm:GetParameters",
+    "ssm:GetParametersByPath",
+    "ssm:GetParameterHistory"
+   ]
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::111122223333:role/web-server|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::111122223333:role/web-server",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
+    "en": "Attached compute: web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters"
+   ]
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::111122223333:role/support-readonly|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::111122223333:role/support-readonly",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters",
+    "ssm:GetParametersByPath",
+    "ssm:GetParameterHistory"
+   ]
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::111122223333:role/audit-no-files|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::111122223333:role/audit-no-files",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters",
+    "ssm:GetParametersByPath",
+    "ssm:GetParameterHistory"
+   ]
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::444455556666:role/ci-runner|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::444455556666:role/ci-runner",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "evidence": {
+    "ko": "연결된 컴퓨트: ci-1 (i-0a1b2c3d4e5f60004)",
+    "en": "Attached compute: ci-1 (i-0a1b2c3d4e5f60004)"
+   },
+   "actions": [
+    "ssm:GetParameter",
+    "ssm:GetParameters"
+   ]
+  },
+  {
+   "id": "power-secrets|arn:aws:iam::444455556666:role/old-jenkins|",
+   "severity": "medium",
+   "rule": "power-secrets",
+   "principal": "arn:aws:iam::444455556666:role/old-jenkins",
+   "text": {
+    "ko": "시크릿·SSM 파라미터 전체 읽기",
+    "en": "Reads all secrets and SSM parameters"
+   },
+   "actions": [
+    "ssm:GetParameter"
+   ]
   }
  ],
  "commands": {
@@ -657,8 +797,8 @@
     }
    ],
    "inUse": {
-    "ko": "액세스 키 마지막 사용 2026-12-30",
-    "en": "access key last used 2026-12-30"
+    "ko": "액세스 키 마지막 사용 2026-12-31",
+    "en": "access key last used 2026-12-31"
    }
   },
   "arn:aws:iam::111122223333:role/cdk-hnb659fds-cfn-exec-role-111122223333-ap-northeast-2": {
@@ -712,25 +852,6 @@
    "inUse": {
     "ko": "최근 7일간 6회 assume됨",
     "en": "assumed 6 times in the last 7 days"
-   }
-  },
-  "arn:aws:iam::111122223333:role/web-server": {
-   "list": [
-    {
-     "kind": "stop",
-     "reversible": true,
-     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam attach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }",
-     "undo": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\naws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
-    },
-    {
-     "kind": "delete",
-     "reversible": false,
-     "command": "[ \"$(aws sts get-caller-identity --query Account --output text --profile 'acme-prod')\" = '111122223333' ] && \\\nf=\"iam-backup-111122223333-web-server-$(date +%Y%m%d%H%M%S).json\" && \\\naws iam get-account-authorization-details --filter Role --query \"RoleDetailList[?RoleName=='web-server']|[0]\" --output json --profile 'acme-prod' > \"$f\" && \\\ngrep -q '\"RoleName\"' \"$f\" && \\\naws iam get-role --role-name 'web-server' --profile 'acme-prod' --output json > \"role-$f\" && \\\ngrep -q '\"RoleName\"' \"role-$f\" && \\\naws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore' --profile 'acme-prod' && \\\naws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy' --profile 'acme-prod' && \\\naws iam delete-role-policy --role-name 'web-server' --policy-name 'web-server-policy' --profile 'acme-prod' && \\\naws iam remove-role-from-instance-profile --role-name 'web-server' --instance-profile-name 'web-server' --profile 'acme-prod' && \\\n{ aws iam detach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod' 2>/dev/null || true; } && \\\n{ aws iam delete-role --role-name 'web-server' --profile 'acme-prod' || { aws iam attach-role-policy --role-name 'web-server' --policy-arn 'arn:aws:iam::aws:policy/AWSDenyAll' --profile 'acme-prod'; false; }; } \\\n|| { echo 'STOPPED: wrong account, or a command failed'; false; }"
-    }
-   ],
-   "inUse": {
-    "ko": "web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)",
-    "en": "web-1 (i-0a1b2c3d4e5f60001), web-2 (i-0a1b2c3d4e5f60002)"
    }
   },
   "arn:aws:iam::111122223333:role/batch-runner": {
@@ -824,8 +945,8 @@
     }
    ],
    "inUse": {
-    "ko": "마지막 사용 2026-12-29",
-    "en": "last used 2026-12-29"
+    "ko": "마지막 사용 2026-12-30",
+    "en": "last used 2026-12-30"
    }
   },
   "arn:aws:iam::111122223333:role/monitoring-integration": {
@@ -843,8 +964,8 @@
     }
    ],
    "inUse": {
-    "ko": "마지막 사용 2026-12-31",
-    "en": "last used 2026-12-31"
+    "ko": "마지막 사용 2027-01-01",
+    "en": "last used 2027-01-01"
    }
   },
   "arn:aws:iam::111122223333:role/customer-onboarding": {
@@ -862,8 +983,8 @@
     }
    ],
    "inUse": {
-    "ko": "마지막 사용 2026-12-30",
-    "en": "last used 2026-12-30"
+    "ko": "마지막 사용 2026-12-31",
+    "en": "last used 2026-12-31"
    }
   },
   "arn:aws:iam::111122223333:role/break-glass": {
@@ -945,8 +1066,8 @@
     }
    ],
    "inUse": {
-    "ko": "마지막 사용 2026-12-27",
-    "en": "last used 2026-12-27"
+    "ko": "마지막 사용 2026-12-28",
+    "en": "last used 2026-12-28"
    }
   },
   "arn:aws:iam::111122223333:role/cost-viewer": {
@@ -964,8 +1085,8 @@
     }
    ],
    "inUse": {
-    "ko": "마지막 사용 2026-12-29",
-    "en": "last used 2026-12-29"
+    "ko": "마지막 사용 2026-12-30",
+    "en": "last used 2026-12-30"
    }
   },
   "arn:aws:iam::111122223333:role/audit-no-files": {

@@ -7,8 +7,8 @@ import { run } from './run.mjs'
 
 const docs = fileURLToPath(new URL('../docs/demo/', import.meta.url))
 const out = mkdtempSync(join(tmpdir(), 'iam-lanternfish-demo-'))
-run(out, { DEMO_STEP: '1' })
-const { dir, stdout } = run(out, { DEMO_STEP: '2' })
+run(out, { DEMO_STEP: '1' }, undefined, { org: 'acme-manager' })
+const { dir, stdout } = run(out, { DEMO_STEP: '2' }, undefined, { org: 'acme-manager' })
 mkdirSync(docs, { recursive: true })
 copyFileSync(join(dir, 'map.html'), join(docs, 'index.html'))
 copyFileSync(join(dir, 'findings.json'), join(docs, 'findings.json'))

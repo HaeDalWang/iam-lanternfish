@@ -30,6 +30,7 @@ Comments, test names, and demo output are in Korean; `text.json` has every messa
 | `acme-lab`, `acme-reach` | Tests only. One small Role or user per case. |
 | `acme-paths`, `acme-untrusted`, `acme-other` | Tests and `npm run coverage`. One user or Role per published path in `tools/pathfinding/paths.json`. In `acme-untrusted` no admin Role trusts the service, and in `acme-other` PassRole covers only a Role without permissions, so passing a Role must not lead to admin there. Paths that only change IAM still work in both. |
 | `acme-pairs` | Tests only. Policies with a different condition for each target. |
+| `acme-team`, `acme-listed`, `acme-manager` | Tests only. An organization with SCPs and RCPs attached to its OUs and accounts. `acme-manager` is the management account, so pass `--org-profile acme-manager`. |
 
 To look at a test account on the screen (`XDG_CACHE_HOME` keeps the made-up policies out of your real cache):
 
@@ -70,7 +71,7 @@ test('the account can be taken out of the organization', () => {
 
 Run `node --test test/leave-org.test.mjs`. It should fail because the first list is empty.
 
-**3. Add the rule** in `iam-lanternfish.mjs`:
+**3. Add the rule** in `analyze.mjs`:
 
 - `powersOf` decides what a principal can do. Add a line to its list. `p.anywhere` holds actions allowed without a resource limit or condition. For one target, use `p.allows(action, arn)`.
 
@@ -83,7 +84,7 @@ Run `node --test test/leave-org.test.mjs`. It should fail because the first list
 - `LEVEL` holds the risk level of weaker rules: first the usual level, then the level when the principal is attached to compute or open to outsiders. A rule that is not listed is `medium` and `high`, which fits permissions close to admin. If yours is weaker, add a line. If everything is red, nobody can decide.
 - `view.html` shows a new rule by itself in the map and in the details. Its lists `HOT` (more important rules) and the chips in the table are chosen by hand; leave them unless the rule belongs there.
 
-Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin are built from `hops` in `iam-lanternfish.mjs`. For a new way to get the Role of an AWS service, add its actions to a table in `routes.mjs`.
+Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin are built from `hops` in `analyze.mjs`. For a new way to get the Role of an AWS service, add its actions to a table in `routes.mjs`.
 
 **4. Add the words** to `text.json`, in Korean and English. If you do not write Korean, put the English text in `ko` as well and say so in the pull request.
 

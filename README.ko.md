@@ -31,6 +31,9 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 # 여러 계정을 한 번에: 계정마다 프로필 하나씩 쉼표로. 계정을 넘는 경로도 나옵니다
 node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast-2,us-east-1
 
+# 조직 정책(SCP·RCP)이 막은 것까지 계산: 조직의 관리 계정이나 위임받은 계정의 프로필을 따로 준다
+node iam-lanternfish.mjs --profiles prod,staging,security --org-profile management --regions ap-northeast-2,us-east-1
+
 # 영어로 보기 (화면에서도 바꿀 수 있습니다): --lang en
 # 옵션 전체
 node iam-lanternfish.mjs --help
@@ -55,7 +58,7 @@ node iam-lanternfish.mjs --help
   <img src="docs/img/ask.png" alt="누가 관리자 권한을 쓸 수 있는지 경로로 답하는 핵심 질문 화면">
 </picture>
 
-- 정책에 적힌 글자가 아니라 와일드카드, Deny, 권한 경계까지 반영해 실제로 허용되는 작업을 계산합니다. 계산에는 오픈소스 `iam-lens`를 씁니다.
+- 정책에 적힌 글자가 아니라 와일드카드, Deny, 권한 경계까지 반영해 실제로 허용되는 작업을 계산합니다. `--org-profile`을 주면 SCP·RCP도 반영하고, 그 정책이 막은 위험은 "SCP가 막음"으로 따로 보여 줍니다. 계산에는 오픈소스 `iam-lens`를 씁니다.
 - assume, IAM 변경, PassRole, 이미 있는 리소스 바꾸기를 이어 관리자까지 가는 경로를 단계로 보여 줍니다. [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)에 공개된 AWS 경로 93개를 가상 계정에서 모두 찾고, 그중 37개는 "조건이 맞을 때만"으로 나옵니다([어떻게 셌는지](docs/how-it-works.ko.md#공개된-경로와-비교)). 대상이 좁은 권한이라도 자기 자신이나 자기가 넘어갈 수 있는 Role을 바꿀 수 있으면 찾습니다. 계정을 넘어가는 경로와 EC2·Lambda·ECS·EKS에 붙은 Role까지 연결합니다.
 - GitHub Actions, GitLab, Terraform Cloud, EKS 같은 OIDC 신뢰 정책이 다른 조직이나 모든 파드에 열려 있는지 찾습니다. 제공자마다 필요한 조건은 [AWS 표](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_oidc_secure-by-default.html)를 따릅니다.
 - S3 파일, DynamoDB 테이블, SQS 메시지, 로그를 전부 내려받을 수 있는 주체와 환경변수에 적힌 비밀값을 볼 수 있는 주체를 찾습니다. 허용된 작업으로 판정하므로 `ReadOnlyAccess`, `ViewOnlyAccess`, `s3:GetObject`만 막은 Role이 서로 다르게 나옵니다.
@@ -85,7 +88,7 @@ node iam-lanternfish.mjs --help
 
 ## 아직 못 하는 것
 
-- SCP와 RCP는 반영하지 않습니다. 실제로는 막힌 권한이 가능하다고 나올 수 있습니다.
+- SCP와 RCP는 `--org-profile`로 조직의 관리 계정이나 위임받은 계정의 프로필을 줄 때만 반영합니다. 주지 않으면 실제로는 막힌 권한이 가능하다고 나올 수 있습니다. 실제 조직에서는 아직 확인하지 못했고 가상 데이터로만 확인했습니다.
 - 버킷이나 KMS 키 같은 리소스 정책은 반영하지 않습니다. 리소스 정책에서만 허용한 접근은 빠집니다.
 - 권한 상승은 2026-12-31에 pathfinding.cloud에 있던 93개를 기준으로 찾습니다. 그 뒤에 공개됐거나 공개되지 않은 길은 놓칩니다.
 - CloudFormation 스택, CodeBuild 프로젝트, SageMaker 노트북 같은 리소스는 읽지 않습니다. 이것을 바꾸거나 실행할 수 있으면 그 서비스를 신뢰하는 Role을 모두 "조건이 맞을 때만" 얻을 수 있다고 보여 줍니다. 그래서 실제로는 위험하지 않은 것도 나옵니다.

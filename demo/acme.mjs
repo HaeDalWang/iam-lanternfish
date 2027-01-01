@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 
 const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PATHS = '555566667777', UNTRUSTED = '666677778888', OTHER = '999900001111', PAIRS = '121234345656', PARTNER = '777788889999', MONITORING = '888877776666'
+const MANAGER = '101010101010', TEAM = '131313131313', LISTED = '141414141414'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
@@ -147,6 +148,7 @@ export function accounts(step) {
     'acme-untrusted': pathsLab(UNTRUSTED, { isTrusted: false, passes: '*' }),
     'acme-other': pathsLab(OTHER, { passes: 'other-' }),
     'acme-pairs': pairsLab(),
+    ...organizationLab(),
   }
 }
 
@@ -433,4 +435,56 @@ function pairsLab() {
 }
 function event(eventName, id, role, userIdentity) {
   return { eventName, userIdentity, requestParameters: { roleArn: `arn:aws:iam::${id}:role/${role}` } }
+}
+
+/** 조직 정책(SCP·RCP)의 예. 테스트에서만 읽는다: --profiles acme-team,acme-listed,acme-manager --org-profile acme-manager */
+function organizationLab() {
+  const only = (name, ...inline) => ({ name, trusts: [service('backup')], last: 1, inline })
+  const admin = (name, trusts = [service('lambda')]) => ({ name, trusts, use: ['AdministratorAccess'], last: 1 })
+  const secrets = allow('secretsmanager:GetSecretValue'), files = allow('s3:GetObject'), none = { config: {}, trail: {}, ec2: {} }
+  return {
+    'acme-team': { id: TEAM, ...none, iam: account(TEAM, { roles: [
+      only('reads-secrets', secrets), only('reads-secrets-exempt', secrets), only('reads-files', files), only('reads-tables', allow('dynamodb:Scan')), only('reads-parameters', allow(['ssm:GetParameter', 'ssm:GetParameterHistory'])), only('reads-messages', allow('sqs:ReceiveMessage')), only('reads-two', allow(['s3:GetObject', 'sqs:ReceiveMessage'])),
+      only('reads-logs', allow('logs:FilterLogEvents')), { ...only('partner'), trusts: [root(PARTNER)] },
+      only('passes', allow('iam:PassRole'), allow(['lambda:CreateFunction', 'lambda:InvokeFunction'])), admin('function-admin'),
+      admin('target-admin', [trust({ AWS: ['moves-to-team', 'moves-denied'].map((name) => `arn:aws:iam::${LISTED}:role/${name}`) })]),
+      { name: 'AWSServiceRoleForSupport', path: '/aws-service-role/support.amazonaws.com/', trusts: [service('support')], last: 5, inline: [secrets] },
+    ] }) },
+    'acme-listed': { id: LISTED, ...none, iam: account(LISTED, { roles: [
+      only('reads-secrets', secrets), only('reads-files', files), admin('admin'), { ...only('partner'), trusts: [root(PARTNER)] },
+      only('moves-to-team', allow('sts:AssumeRole', `arn:aws:iam::${TEAM}:role/target-admin`)), only('moves-denied', allow('sts:AssumeRole', `arn:aws:iam::${TEAM}:role/target-admin`)),
+    ] }) },
+    'acme-manager': { id: MANAGER, ...none, iam: account(MANAGER, { roles: [only('reads-secrets', secrets), only('reads-files', files), admin('admin')] }) },
+  }
+}
+
+/** acme의 조직. 정책은 루트, OU, 계정에 붙는다. */
+export const organization = {
+  id: 'o-acmeexample', manager: MANAGER, root: 'r-acme',
+  parents: { [TEAM]: 'ou-acme-payments', 'ou-acme-payments': 'ou-acme-workloads', 'ou-acme-workloads': 'r-acme', [LISTED]: 'r-acme', [PROD]: 'ou-acme-live', [SHARED]: 'ou-acme-live', 'ou-acme-live': 'ou-acme-apps', 'ou-acme-apps': 'r-acme' },
+  attached: {
+    SERVICE_CONTROL_POLICY: { 'ou-acme-workloads': ['p-nosecrets', 'p-nopassing'], 'ou-acme-payments': ['p-tablesinregion', 'p-noattaching', 'p-nohistory', 'p-logreaders', 'p-otheraccounts'], [LISTED]: ['p-onlythese', 'p-nomoving'], 'ou-acme-apps': ['p-appsecrets'] },
+    RESOURCE_CONTROL_POLICY: { 'ou-acme-workloads': ['p-nofiles', 'p-onlyourorg'] },
+  },
+  policies: {
+    'p-FullAWSAccess': doc(allow('*')),
+    'p-RCPFullAWSAccess': doc({ ...allow('*'), Principal: '*' }),
+    'p-nosecrets': doc(deny(['secretsmanager:GetSecretValue', 'ssm:GetParameters'], '*', { ArnNotLike: { 'aws:PrincipalArn': 'arn:aws:iam::*:role/*-exempt' } })),
+    'p-nopassing': doc(deny('iam:PassRole')),
+    'p-tablesinregion': doc(deny('dynamodb:*', '*', { StringNotEquals: { 'aws:RequestedRegion': [REGION] } })),
+    'p-noattaching': doc(deny('iam:AttachRolePolicy')),
+    'p-nohistory': doc(deny('ssm:GetParameterHistory')),
+    // 계정 번호를 따옴표 없이 적은 정책. acme-team은 예외라서 막히지 않는다.
+    'p-otheraccounts': doc(deny('sqs:*', '*', { StringNotEquals: { 'aws:PrincipalAccount': [Number(TEAM)] } })),
+    // 예외로 둔 Role을 변수로 적은 정책. 변수는 계산하지 않으므로 막는지 모른다.
+    'p-logreaders': doc(deny('logs:*', '*', { ArnNotLike: { 'aws:PrincipalArn': 'arn:aws:iam::${aws:PrincipalAccount}:role/reads-logs' } })),
+    // 허용 목록 방식: FullAWSAccess를 떼고 쓸 서비스만 적는다
+    'p-onlythese': doc(allow(['s3:*', 'ec2:*', 'sts:*'])),
+    'p-nomoving': doc(deny('sts:AssumeRole', '*', { StringLike: { 'aws:PrincipalArn': '*/moves-denied' } })),
+    'p-nofiles': doc({ ...deny(['s3:GetObject', 's3:GetObjectVersion']), Principal: '*' }),
+    // 조직 밖에서 오는 요청만 막는 흔한 RCP. 조직 안끼리는 막지 않는다.
+    'p-onlyourorg': doc({ ...deny(['sts:AssumeRole', 'sqs:*'], '*', { StringNotEqualsIfExists: { 'aws:PrincipalOrgID': 'o-acmeexample' }, BoolIfExists: { 'aws:PrincipalIsAWSService': 'false' } }), Principal: '*' }),
+    // 공개 예시 화면의 정책: 주문 서비스와 관리자만 시크릿을 읽는다
+    'p-appsecrets': doc(deny(['secretsmanager:GetSecretValue', 'ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath', 'ssm:GetParameterHistory'], '*', { ArnNotLike: { 'aws:PrincipalArn': ['arn:aws:iam::*:role/order-*', 'arn:aws:iam::*:role/aws-reserved/*', 'arn:aws:iam::*:user/minji.ops'] } })),
+  },
 }

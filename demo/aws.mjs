@@ -1,5 +1,5 @@
 // 가짜 aws CLI. 가상 회사 두 계정의 응답을 돌려준다. 네트워크를 쓰지 않는다.
-import { accounts, policyDocs } from './acme.mjs'
+import { accounts, organization, policyDocs } from './acme.mjs'
 import { simulate } from './simulate.mjs'
 
 const args = process.argv.slice(2)
@@ -17,7 +17,25 @@ if (process.env.DEMO_EXPIRED_KEY === opt('--profile')) { console.error(`An error
 // DEMO_SILENT=명령: 오류 없이 아무것도 출력하지 않는 상황을 만든다. DEMO_DENY_PROFILE로 한 프로필만 고를 수 있다
 if (args[1] === process.env.DEMO_SILENT && opt('--profile') === (process.env.DEMO_DENY_PROFILE ?? opt('--profile'))) process.exit(0)
 const associations = Object.entries(account?.eks?.[region] ?? {}).flatMap(([cluster, all]) => all.map((a, i) => ({ target: null, ...a, cluster, id: `a-${cluster}-${i}` })))
+const full = { SERVICE_CONTROL_POLICY: 'p-FullAWSAccess', RESOURCE_CONTROL_POLICY: 'p-RCPFullAWSAccess' }
+/** 계정이나 OU에 직접 붙은 정책. 허용 목록을 쓰는 곳 말고는 어디나 AWS 기본 정책(FullAWSAccess)이 붙어 있다. */
+const attached = (target, type) => {
+  const mine = organization.attached[type][target] ?? []
+  return (mine.includes('p-onlythese') ? mine : [full[type], ...mine]).map((Id) => ({ Id, Name: Id.slice(2) }))
+}
+if (args[0] === 'organizations') {
+  // 조직 정책은 관리 계정에서만 읽을 수 있다. DEMO_ORG_DENY=계정이나 OU: 거기 붙은 것만 읽을 수 없는 상황을 만든다
+  if (name !== 'acme-manager' || (process.env.DEMO_ORG_DENY && args.includes(process.env.DEMO_ORG_DENY))) fail()
+  if (args[1] === 'list-parents' && !organization.parents[opt('--child-id')]) { console.error('An error occurred (ChildNotFoundException) when calling the ListParents operation: not found'); process.exit(254) }
+}
+// DEMO_NO_RCP=1: 조직에서 RCP를 켜지 않은 상황을 만든다
+const isTypeOn = (type) => !(process.env.DEMO_NO_RCP && type === 'RESOURCE_CONTROL_POLICY')
 const answer = {
+  'describe-organization': () => ({ Organization: { Id: organization.id, MasterAccountId: organization.manager } }),
+  'list-roots': () => ({ Roots: [{ Id: organization.root, PolicyTypes: Object.keys(full).filter(isTypeOn).map((Type) => ({ Type, Status: 'ENABLED' })) }] }),
+  'list-parents': () => ({ Parents: [{ Id: organization.parents[opt('--child-id')] }] }),
+  'list-policies-for-target': () => isTypeOn(opt('--filter')) ? { Policies: attached(opt('--target-id'), opt('--filter')) } : fail(),
+  'describe-policy': () => ({ Policy: { Content: JSON.stringify(organization.policies[opt('--policy-id')]) } }),
   'get-caller-identity': () => ({ Account: account.id, Arn: process.env.DEMO_CALLER?.replace('ACCOUNT', account.id) ?? `arn:aws:sts::${account.id}:assumed-role/checker/me` }),
   'list-account-aliases': () => ({ AccountAliases: [name] }),
   'get-account-authorization-details': () => account.iam,

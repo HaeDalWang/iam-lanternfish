@@ -10,8 +10,10 @@
   },
   "files": [
     "iam-lanternfish.mjs",
+    "analyze.mjs",
     "commands.mjs",
     "exposure.mjs",
+    "organization.mjs",
     "permissions.mjs",
     "routes.mjs",
     "store.mjs",

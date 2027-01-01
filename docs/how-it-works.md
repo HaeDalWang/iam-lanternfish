@@ -34,7 +34,20 @@ The tool calculates actually allowed actions rather than relying on strings writ
 
 A condition applies only to the targets of the statement it is written in. For example, the AWS managed policy `AmazonECS_FullAccess` can pass any Role to ECS tasks, but only Roles whose names start with `ecsInstanceRole` to EC2. `iam-lens` merges two such statements into one, so `permissions.mjs` replaces its three steps that merge, intersect, and subtract statements. If a `Deny` has a condition, or the targets of a policy and a permissions boundary only partly overlap, the permission counts as "only when conditions match". `npm test` compares this calculation with a direct evaluation of every statement on 500 random policies.
 
-Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). SCPs, RCPs, and resource policies such as bucket or KMS key policies are not included.
+Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). Resource policies such as bucket or KMS key policies are not included.
+
+### Organization policies (SCPs and RCPs)
+
+Organization policies can only be read from the organization's management account or a delegated administrator account. Pass a profile of that account with `--org-profile`, and the tool reads every OU between each account and the root, and every policy attached along the way. `iam-lens` computes what they block.
+
+- Findings that disappear because of an organization policy are listed separately as "Blocked by SCP" (`blocked` in `findings.json`). They are not counted as findings.
+- When only part of a finding is blocked, the remaining finding says "Organization policies block part of this" and what it would be without them (`partlyBlocked`).
+- Only a `Deny` that always applies counts as blocking. When its condition depends on the request, such as the region, the finding stays and is marked "May be blocked, depending on conditions in an organization policy" (`mayBeBlocked`). `aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalOrgID`, and `aws:PrincipalIsAWSService` have one fixed answer per user or Role, so they are evaluated. If the value holds a policy variable (`${...}`), it is not evaluated and the finding is only marked as possibly blocked.
+- They are not applied to the management account or to service-linked roles ([AWS documentation](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html)).
+- Whether an RCP blocks an outside account or IdP named in a trust policy is not computed. If the account's RCPs have a `Deny` on actions such as `sts:AssumeRole`, the finding stays and is marked as possibly blocked.
+- If any policy that applies to an account cannot be read, none are applied to that account. If the policies were read but the calculation fails, none are applied to any account. In that case, and without `--org-profile`, "SCPs not checked" appears at the top of the screen.
+- Each check computes once without organization policies, once with only what they always block, and, if there are conditional policies, once more with all of them. This sends no extra calls to AWS.
+- An RCP applies to resources in the account it covers. Because the tool does not read resource policies, ways to read a bucket in an account that was not checked are never shown, with or without RCPs.
 
 ## 3. Find connections
 
@@ -66,7 +79,7 @@ The tool finds connections where permissions carry over, including roles attache
 
 ## 4. Rate risk
 
-Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `iam-lanternfish.mjs`, and their names and descriptions are in `text.json`.
+Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `analyze.mjs`, and their names and descriptions are in `text.json`.
 
 | Risk level | Criteria |
 | --- | --- |
@@ -191,12 +204,35 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 }
 ```
 
+The profile passed with `--org-profile` also needs the permissions below. Other profiles do not.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "organizations:DescribeOrganization",
+        "organizations:ListRoots",
+        "organizations:ListParents",
+        "organizations:ListPoliciesForTarget",
+        "organizations:DescribePolicy"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
 ## Code layout
 
 | Path | Role |
 | --- | --- |
-| `iam-lanternfish.mjs` | Reading, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `iam-lanternfish.mjs` | Reading, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `analyze.mjs` | Finding connections and paths, and rating risks |
 | `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
+| `organization.mjs` | Reads organization policies (SCPs and RCPs) and stores them so `iam-lens` can read them |
 | `commands.mjs` | Writes the commands to respond, as text |
 | `exposure.mjs` | Judges what leaks if a principal is taken over |
 | `store.mjs` | Stores the IAM data for `iam-lens` to read |
