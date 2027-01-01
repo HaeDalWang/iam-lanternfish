@@ -318,7 +318,7 @@ if (isOrgApplied) try {
   isOrgApplied = false
   result = withoutOrg
 }
-const { principals, hops, findings, raw } = result
+const { principals, hops, findings, fixFirst, raw } = result
 notRead.push(...result.notRead)
 const accountOf = (f) => f.principal.split(':')[4]
 const isSameRisk = (f, g) => f.principal === g.principal && (f.rule === g.rule || (ADMIN_RULES.includes(f.rule) && ADMIN_RULES.includes(g.rule)))
@@ -393,8 +393,8 @@ const limits = [...(Object.values(orgStates).includes('unknown') ? ['scp'] : [])
 const head = { generatedAt: new Date().toISOString(), demo: opt.demo || undefined, lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, organization, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
-write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length, blocked: blocked.length }, findings, blocked, commands }, null, 1))
-const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, blocked, compute, principals, hops, commands }
+write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length, blocked: blocked.length }, findings, blocked, fixFirst, commands }, null, 1))
+const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, blocked, fixFirst, compute, principals, hops, commands }
 write('map.json', JSON.stringify(map))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
 console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])

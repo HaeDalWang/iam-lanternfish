@@ -17,6 +17,7 @@
     "analyze.mjs",
     "commands.mjs",
     "exposure.mjs",
+    "fixes.mjs",
     "organization.mjs",
     "permissions.mjs",
     "routes.mjs",

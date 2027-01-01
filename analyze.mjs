@@ -1,6 +1,7 @@
 // 읽은 IAM 데이터로 누가 무엇을 할 수 있고 어디까지 이어지는지 계산해 위험 항목을 만든다. AWS를 부르지 않는다.
 import { whoCan } from '@actsecurity/iam-lens'
 import { CONFIG, DATA, SECRETS, blast, files, reads, readsText, takes } from './exposure.mjs'
+import { findFixes } from './fixes.mjs'
 import { ANY_NAME, ESCALATE, conditionOf, coversAll, details, fields, list, overlap, permissions } from './permissions.mjs'
 import { clientFor } from './organization.mjs'
 import { TEXT, asIs, joined, say } from './text.mjs'
@@ -100,10 +101,11 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
   }
   // 읽지 않는 리소스(CodeBuild 프로젝트, SageMaker 노트북 등)는 어떤 Role을 쓰는지 모른다. 그 서비스를 신뢰하는 Role이면 쓸 수도 있다고 본다.
   const linked = new Set(hops.map((h) => `${h.from} ${h.to}`))
+  const spare = [] // 더 쉬운 길이 있어서 화면에는 안 보이는 길. 그 길을 끊으면 이리로 돌아갈 수 있다.
   for (const p of principals.filter((p) => !p.serviceLinked && !p.powers.includes('admin')))
-    for (const r of principals.filter((r) => r.type === 'role' && r.account === p.account && r !== p && !linked.has(`${p.arn} ${r.arn}`))) {
+    for (const r of principals.filter((r) => r.type === 'role' && r.account === p.account && r !== p)) {
       const way = perms.get(p.arn).reuse(r)
-      if (way) hops.push({ how: 'reuse', ...way, from: p.arn, to: r.arn, conditional: true })
+      if (way) (linked.has(`${p.arn} ${r.arn}`) ? spare : hops).push({ how: 'reuse', ...way, from: p.arn, to: r.arn, conditional: true })
     }
 
   // ---------- 대상이 좁아도 관리자가 되는 길 ----------
@@ -190,6 +192,7 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
   // 대상이 좁은 IAM 변경 권한이 있는 주체만 본다. 대상 제한이 없으면 이미 'IAM 정책 무제한 변경'이다.
   const strongest = new Map() // 관리자이거나 관리자가 될 수 있는 주체 → 조건부인가
   for (const p of principals) if (['admin', 'escalate'].some((w) => p.powers.includes(w))) strongest.set(p.arn, false)
+  const alone = new Set(strongest.keys()) // 다른 주체를 거치지 않고 혼자서 관리자가 되는 주체
   const edits = [] // { from, to, action, conditional }: from이 to의 정책을 바꿔 권한을 올릴 수 있다
   for (const p of principals.filter((p) => !p.serviceLinked && !strongest.has(p.arn) && (raw.get(p.arn).x.PermissionsBoundary || ESCALATE.some((a) => perms.get(p.arn).scopes(a).length)))) {
     const { allows } = perms.get(p.arn)
@@ -230,6 +233,7 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
   for (const p of undecided()) {
     const made = createsAdmin(p)
     const { ifCondition } = perms.get(p.arn)
+    if (made || ifCondition) alone.add(p.arn)
     for (const allowConditional of [false, true]) {
       const edit = editWithin(p, allowConditional)
       if (allowConditional && ifCondition) raise(p, ifCondition.length ? say('evidence.condition-keys', { keys: ifCondition.join(', ') }) : say('evidence.partly'), true)
@@ -323,10 +327,14 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
     for (const k of p.keys ?? []) if (k.active && Date.now() - new Date(k.created) > KEY_DAYS * day)
       add('medium', 'key-old', joined([say('evidence.key-age', { key: tail(k.id), n: Math.floor((Date.now() - new Date(k.created)) / day) }), k.lastUsed ? say('evidence.last-used', { date: k.lastUsed.slice(0, 10) }) : k.lastUsed === null ? say('evidence.never-used') : say('evidence.use-unread')], ' · '), tail(k.id))
   }
+  // 신뢰 정책이 외부에 조건 없이 열린 Role. EKS는 클러스터 안에서만 열린 것이라 뺀다.
+  const entrances = [...new Set(findings.filter((f) => ['trust-external', 'trust-github', 'trust-oidc'].includes(f.rule) || (f.rule === 'trust-anyone' && f.id.endsWith('|open'))).map((f) => f.principal))]
+  const fixFirst = findFixes({ principals, hops: [...hops, ...spare], edits, strong: alone, entrances,
+    sure: new Set(principals.filter((p) => strongest.get(p.arn) === false || p.path?.every((h) => !h.conditional)).map((p) => p.arn)) })
   // 루트 사용자는 정책이 없어 위에서 다루지 않는다. 키가 있을 때만 목록에 넣는다.
   for (const arn of rootKeys) {
     principals.push({ arn, type: 'root', name: 'root', account: arn.split(':')[4], policies: [], trusts: [], powers: ['admin'], can: [], denies: [] })
     findings.push({ id: `key-root|${arn}|`, severity: 'high', rule: 'key-root', principal: arn, text: RULES['key-root'].title })
   }
-  return { principals, hops, findings, notRead, raw }
+  return { principals, hops, findings, fixFirst, notRead, raw }
 }

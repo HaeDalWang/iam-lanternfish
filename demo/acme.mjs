@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 
 const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PATHS = '555566667777', UNTRUSTED = '666677778888', OTHER = '999900001111', PAIRS = '121234345656', PARTNER = '777788889999', MONITORING = '888877776666'
-const MANAGER = '101010101010', TEAM = '131313131313', LISTED = '141414141414'
+const MANAGER = '101010101010', TEAM = '131313131313', LISTED = '141414141414', LARGE = '151515151515'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
@@ -149,6 +149,7 @@ export function accounts(step) {
     'acme-other': pathsLab(OTHER, { passes: 'other-' }),
     'acme-pairs': pairsLab(),
     ...organizationLab(),
+    'acme-large': { id: LARGE, config: {}, trail: {}, ec2: {}, iam: account(LARGE, { roles: manyRoles() }) },
   }
 }
 
@@ -435,6 +436,21 @@ function pairsLab() {
 }
 function event(eventName, id, role, userIdentity) {
   return { eventName, userIdentity, requestParameters: { roleArn: `arn:aws:iam::${id}:role/${role}` } }
+}
+
+/** Role 450개짜리 계정. 걸리는 시간을 잴 때만 읽는다: --profiles acme-large */
+function manyRoles() {
+  const arn = (name) => `arn:aws:iam::${LARGE}:role/${name}`, inside = [root(LARGE)]
+  return Array.from({ length: 450 }, (_, i) => {
+    const name = `role-${i}`, group = i % 30, last = i % 120
+    if (group === 0) return { name, last, trusts: [service(['lambda', 'cloudformation', 'codebuild'][i % 3])], use: ['AdministratorAccess'] }
+    if (group === 1) return { name, last, trusts: inside, inline: [allow(['lambda:CreateFunction', 'lambda:InvokeFunction']), allow('iam:PassRole', arn(`role-${i - 1}`))] } // 관리자까지 1단계
+    if (group < 8) return { name, last, trusts: inside, inline: [allow('sts:AssumeRole', arn(`role-${i - group + 1}`))] } // 2단계
+    if (group < 12) return { name, last, trusts: group === 8 ? [root(PARTNER)] : inside, inline: [allow('sts:AssumeRole', [arn(`role-${i - group + 2}`), arn(`role-${(i + 31) % 450}`)])] }
+    if (group === 12) return { name, last, trusts: inside, inline: [allow('codebuild:StartBuild')] }
+    if (group === 13) return { name, last, trusts: inside, use: ['ReadOnlyAccess'] }
+    return { name, last, trusts: [service(['ec2', 'lambda', 'ecs-tasks'][i % 3])], inline: [allow(['s3:GetObject', 's3:PutObject'], `arn:aws:s3:::acme-${i}/*`), allow('logs:*', `arn:aws:logs:*:*:log-group:/acme/${i}:*`)] }
+  })
 }
 
 /** 조직 정책(SCP·RCP)의 예. 테스트에서만 읽는다: --profiles acme-team,acme-listed,acme-manager --org-profile acme-manager */

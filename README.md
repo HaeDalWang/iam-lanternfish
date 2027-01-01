@@ -49,7 +49,7 @@ I have responded to a security incident. It taught me how delicate that work is.
 The output has 3 views. All three share the same selection.
 
 - **Map** (default): Connects who uses a Role, which Role it is, and why it is risky with lines.
-- **Key questions**: Directly answers 7 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?"
+- **Key questions**: Directly answers 8 questions, such as "Who can use admin privileges?" and "Who can enter from outside the account?" "What should I fix first?" counts how many paths to admin one fix cuts.
 - **Table**: Shows one row per Role with the risks it triggers.
 
 <picture>

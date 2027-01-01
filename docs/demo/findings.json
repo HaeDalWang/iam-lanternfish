@@ -1,5 +1,5 @@
 {
- "generatedAt": "2027-01-01T07:03:13.649Z",
+ "generatedAt": "2027-01-01T07:19:05.428Z",
  "lang": "ko",
  "accounts": [
   {
@@ -167,7 +167,7 @@
   }
  ],
  "changes": {
-  "since": "2027-01-01T070255",
+  "since": "2027-01-01T071846",
   "added": [
    "path-admin|arn:aws:iam::111122223333:role/partner-support|",
    "power-broad|arn:aws:iam::111122223333:role/partner-support|",
@@ -774,6 +774,51 @@
    ]
   }
  ],
+ "fixFirst": {
+  "paths": 5,
+  "outside": 1,
+  "fixes": [
+   {
+    "kind": "permission",
+    "principal": "arn:aws:iam::111122223333:role/partner-support",
+    "actions": [
+     "cloudformation:UpdateStack",
+     "ec2:CreateLaunchTemplateVersion",
+     "lambda:UpdateFunctionCode",
+     "ssm:SendCommand",
+     "sts:AssumeRole"
+    ],
+    "paths": 5,
+    "cuts": 2,
+    "outside": 1,
+    "cutsOutside": 1
+   },
+   {
+    "kind": "permission",
+    "principal": "arn:aws:iam::111122223333:role/cdk-hnb659fds-deploy-role-111122223333-ap-northeast-2",
+    "actions": [
+     "cloudformation:UpdateStack",
+     "iam:PassRole"
+    ],
+    "paths": 3,
+    "cuts": 2,
+    "outside": 0,
+    "cutsOutside": 0
+   },
+   {
+    "kind": "permission",
+    "principal": "arn:aws:iam::111122223333:role/batch-runner",
+    "actions": [
+     "iam:PassRole",
+     "lambda:UpdateFunctionCode"
+    ],
+    "paths": 1,
+    "cuts": 1,
+    "outside": 0,
+    "cutsOutside": 0
+   }
+  ]
+ },
  "commands": {
   "arn:aws:iam::111122223333:user/minji.ops": {
    "list": [
