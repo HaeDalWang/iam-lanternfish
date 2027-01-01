@@ -333,7 +333,7 @@ function detail(side,p){
   const i=rank(p.arn),r=p.recent
   side.append(el('span',`c s${i}`,p.serviceLinked?t('skipped'):rankName(i)),el('h2','',p.name),el('p','dim',[kind(p),acct(p.account),lastUsedText(p)].filter(Boolean).join(', ')))
   steps(side,p);blastRows(side,p)
-  section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`),f.mayBeBlocked&&el('div','dim',t('may-be-blocked')))))
+  section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`),f.partlyBlocked&&el('div','dim',t('partly-blocked',{names:f.partlyBlocked.map(x=>x.evidence&&x.rule===f.rule?L(x.evidence):ruleTitle(x.rule)).join(', ')})),f.mayBeBlocked&&el('div','dim',t('may-be-blocked')))))
   section(side,blockedBy(),stopped[p.arn]?[el('p','dim',t('blocked-note')),...stopped[p.arn].map(f=>el('div','why',ruleTitle(f.rule)))]:[])
   keyRows(side,p);commandRows(side,p)
   section(side,t('used-by'),servers(p.arn).map(c=>link(c.id,computeName(c),`${c.type}, ${c.region}`)))

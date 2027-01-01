@@ -9,7 +9,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { ADMIN_RULES, RULES, analyze, computeName } from './analyze.mjs'
 import { commandsFor } from './commands.mjs'
-import { hasConditions, hasRcp, readOrganization, saveOrganization } from './organization.mjs'
+import { hasConditions, hasRcp, mayDeny, readOrganization, saveOrganization } from './organization.mjs'
 import { list } from './permissions.mjs'
 import { openStore, saveAccount } from './store.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
@@ -294,18 +294,38 @@ async function calculateWith(org, name, options) {
   return calculate(`iam-collect-${name}`)
 }
 const withoutOrg = await calculate('iam-collect')
-const isOrgApplied = Object.values(orgStates).includes('applied')
-// 늘 막는 것만 뺀 결과를 보여 준다. 조건에 따라 막는 정책까지 빼면 되는 위험이 사라진다.
-const { principals, hops, findings, raw, ...analyzed } = isOrgApplied ? await calculateWith(org, 'org', { onlyAlways: true }) : withoutOrg
-notRead.push(...analyzed.notRead)
+let isOrgApplied = Object.values(orgStates).includes('applied')
+// 늘 막는 것만 넣은 결과를 보여 준다. 조건에 따라 막는 정책까지 넣으면 되는 위험이 사라진다.
+let result = withoutOrg
+if (isOrgApplied) try {
+  result = await calculateWith(org, 'org', { onlyAlways: true })
+  // 계산하지 못한 연결은 막힌 것처럼 보인다. 하나라도 있으면 조직 정책을 반영하지 않는다.
+  const failed = result.notRead.find((n) => !withoutOrg.notRead.some((o) => o.what.ko === n.what.ko && o.account === n.account))
+  if (failed) throw told(failed.reason)
+} catch (e) {
+  notRead.push({ account: orgProfile, what: say('miss.org'), reason: why(e) })
+  for (const id of Object.keys(orgStates)) orgStates[id] = 'unknown'
+  isOrgApplied = false
+  result = withoutOrg
+}
+const { principals, hops, findings, raw } = result
+notRead.push(...result.notRead)
+const accountOf = (f) => f.principal.split(':')[4]
 const isSameRisk = (f, g) => f.principal === g.principal && (f.rule === g.rule || (ADMIN_RULES.includes(f.rule) && ADMIN_RULES.includes(g.rule)))
+const isSameFinding = (f, g) => f.id === g.id && JSON.stringify(f.evidence) === JSON.stringify(g.evidence)
 /** 조직 정책이 없었으면 위험이었을 것 */
 const blocked = isOrgApplied ? withoutOrg.findings.filter((f) => !findings.some((g) => isSameRisk(f, g))) : []
-if (isOrgApplied && hasConditions(org)) {
-  const all = await calculateWith(org, 'org-all', { onlyAlways: false })
+if (isOrgApplied) {
+  // 일부만 막혀 남은 위험에는 조직 정책이 없었으면 무엇이었을지 적는다
+  for (const f of withoutOrg.findings.filter((f) => !blocked.includes(f) && !findings.some((g) => isSameFinding(f, g)))) {
+    const left = findings.find((g) => g.id === f.id) ?? findings.find((g) => isSameRisk(f, g))
+    ;(left.partlyBlocked ??= []).push({ rule: f.rule, text: f.text, evidence: f.evidence })
+  }
+  const all = hasConditions(org) ? await calculateWith(org, 'org-all', { onlyAlways: false }) : result
   // 막는 조건이 모두 맞아도 그대로 남거나 여전히 조건 없이 관리자가 되면 막히지 않는 것이다
-  const stays = (f) => all.findings.some((g) => isSameRisk(f, g) && ((g.rule === f.rule && JSON.stringify(g.evidence) === JSON.stringify(f.evidence)) || ['power-admin', 'power-raise', 'power-escalate'].includes(g.rule)))
-  for (const f of findings) if (!stays(f)) f.mayBeBlocked = true
+  const stays = (f) => all.findings.some((g) => isSameFinding(f, g) || (isSameRisk(f, g) && ['power-admin', 'power-raise', 'power-escalate'].includes(g.rule)))
+  const ENTER = { 'trust-anyone': 'sts:assumerole', 'trust-external': 'sts:assumerole', 'trust-external-cond': 'sts:assumerole', 'trust-github': 'sts:assumerolewithwebidentity', 'trust-oidc': 'sts:assumerolewithwebidentity', 'trust-eks': 'sts:assumerolewithwebidentity' }
+  for (const f of findings) if (!stays(f) || (ENTER[f.rule] && mayDeny(org, accountOf(f), ENTER[f.rule]))) f.mayBeBlocked = true
 }
 
 // ---------- 3. 쓰기 ----------
@@ -318,18 +338,21 @@ const OLD = { 높음: 'high', 중간: 'medium', 낮음: 'low', '조건 없음': 
 if (prev) prev.findings = prev.findings.map((f) => ({ ...f, severity: OLD[f.severity] ?? f.severity, id: f.id.replace(/(?<=\|)조건 [없있]음$/, (k) => OLD[k]) }))
 const own = new Set(accounts.map((a) => a.id))
 // 이번에 읽은 계정끼리만 비교한다. 못 읽은 계정이 '해결됨'으로 보이면 안 된다.
-const accountOf = (f) => f.principal.split(':')[4]
 const same = (f) => own.has(accountOf(f)) && prev.accounts.some((a) => a.id === accountOf(f))
-// 조직 정책을 지난번과 다르게 반영했으면, 그것 때문에 생기고 없어진 것은 변화로 세지 않는다
-const isApplied = (states, f) => list(states?.[accountOf(f)]).some((s) => s !== 'unknown')
-const wasApplied = (f) => isApplied(prev.organization?.accounts, f)
-const isNew = (f) => ![...prev.findings, ...(isApplied(orgStates, f) ? [] : list(prev.blocked))].some((o) => o.id === f.id)
-  && (wasApplied(f) || !isApplied(orgStates, f) || withoutOrg.findings.some((g) => g.id === f.id))
-const isGone = (o) => ![...findings, ...blocked].some((f) => f.id === o.id)
+/** 조직 정책을 반영하지 않았을 때의 위험 */
+const plainOf = ({ findings, organization }) => [...findings.filter((f) => !organization?.added.includes(f.id)), ...list(organization?.removed)]
+// 지난번과 이번 중 한 번만 조직 정책을 반영한 계정은 둘 다 반영하지 않은 결과로 비교한다. 그러지 않으면 정책 때문에 생기고 없어진 것이 변화로 보인다.
+const isSameBasis = (f) => (prev.organization?.accounts[accountOf(f)] ?? 'unknown') === orgStates[accountOf(f)]
+const isIn = (all, f) => all.some((o) => o.id === f.id)
+const isNew = (f) => isSameBasis(f) ? !isIn(prev.findings, f) : isIn(withoutOrg.findings, f) && !isIn(plainOf(prev), f)
+const isGone = (o) => !isIn(isSameBasis(o) ? [...findings, ...blocked] : withoutOrg.findings, o)
   // 이번에 키를 못 읽었으면 지난 키 위험이 없어졌다고 볼 수 없다
   && !(o.rule === 'key-old' && lost[accountOf(o)]?.has('keys')) && !(o.rule === 'key-root' && lost[accountOf(o)]?.has('root-key'))
-  && !(wasApplied(o) && !isApplied(orgStates, o) && findings.some((f) => f.principal === o.principal))
-const changes = prev && { since: prevDir, added: findings.filter((f) => same(f) && isNew(f)).map((f) => f.id), resolved: prev.findings.filter((o) => same(o) && isGone(o)) }
+const changes = prev && { since: prevDir, added: findings.filter((f) => same(f) && isNew(f)).map((f) => f.id),
+  resolved: [...prev.findings.filter(isSameBasis), ...plainOf(prev).filter((o) => !isSameBasis(o))].filter((o) => same(o) && isGone(o)) }
+const organization = { asked: !!orgProfile, accounts: orgStates, hasRcp: isOrgApplied && hasRcp(org),
+  // 다음 점검이 조직 정책 없이 비교할 수 있게, 정책 때문에 달라진 것을 남긴다
+  added: findings.filter((f) => !isIn(withoutOrg.findings, f)).map((f) => f.id), removed: withoutOrg.findings.filter((f) => !isIn(findings, f)) }
 // ---------- 조치 명령: 글자로만 만들고 실행하지 않는다 ----------
 const commands = {}
 for (const p of principals) {
@@ -352,7 +375,7 @@ for (const p of principals) {
 }
 
 const limits = [...(Object.values(orgStates).includes('unknown') ? ['scp'] : []), 'resource-policy', 'unconditional', 'paths', 'reuse', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
-const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, organization: { asked: !!orgProfile, accounts: orgStates, hasRcp: isOrgApplied && hasRcp(org) }, limits }
+const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, organization, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
 write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length, blocked: blocked.length }, findings, blocked, commands }, null, 1))

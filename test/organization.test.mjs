@@ -1,6 +1,6 @@
 // 조직 정책(SCP·RCP). 가상 조직: 루트 → workloads OU → payments OU → acme-team, 루트 → acme-listed(허용 목록), 관리 계정 acme-manager
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -36,6 +36,20 @@ test('특정 Role만 빼 주는 조건은 그 Role에만 적용한다', () => {
   assert.ok(found('team', 'reads-secrets-exempt', 'power-secrets'))
   assert.equal(found('team', 'reads-secrets-exempt', 'power-secrets').mayBeBlocked, undefined)
 })
+test('예외를 변수로 적은 조건은 계산하지 않고, 막힐 수 있다고만 적는다', () => {
+  assert.equal(found('team', 'reads-logs', 'power-data').mayBeBlocked, true)
+})
+test('일부만 막힌 위험에는 무엇이 막혔는지 남는다', () => {
+  const two = found('team', 'reads-two', 'power-data')
+  assert.ok(!two.evidence.ko.includes('S3') && two.partlyBlocked[0].evidence.ko.includes('S3'))
+  const admin = found('team', 'function-admin', 'power-escalate')
+  assert.ok(!found('team', 'function-admin', 'power-admin') && admin.partlyBlocked.some((f) => f.rule === 'power-admin'))
+  assert.equal(found('team', 'reads-messages', 'power-data').partlyBlocked, undefined)
+})
+test('바깥 계정이 들어오는 것을 막을 수 있는 RCP가 있으면 그렇다고 적는다', () => {
+  assert.equal(found('team', 'partner', 'trust-external').mayBeBlocked, true)
+  assert.equal(found('listed', 'partner', 'trust-external').mayBeBlocked, undefined)
+})
 test('다른 계정으로 넘어가는 길도 호출하는 쪽의 SCP가 막는다', () => {
   assert.ok(found('listed', 'moves-to-team', 'path-admin'))
   assert.ok(!found('listed', 'moves-denied', 'path-admin') && blocked('listed', 'moves-denied', 'path-admin'))
@@ -46,6 +60,7 @@ test('RCP가 막은 것도 따로 나오고, 조직 밖만 막는 RCP는 조직 
   const noRcp = scan({ DEMO_NO_RCP: '1' })
   assert.ok(read(noRcp.findings, 'team', 'reads-files', 'power-data'))
   assert.ok(read(noRcp.blocked, 'team', 'reads-secrets', 'power-secrets'))
+  assert.ok(read(noRcp.findings, 'listed', 'moves-to-team', 'path-admin'))
 })
 test('관리 계정과 Service-Linked Role에는 적용하지 않는다', () => {
   for (const [name, rule] of [['reads-secrets', 'power-secrets'], ['reads-files', 'power-data'], ['admin', 'power-admin']]) assert.ok(found('manager', name, rule), name)
@@ -56,7 +71,7 @@ test('관리 계정과 Service-Linked Role에는 적용하지 않는다', () => 
 test('모두 확인했을 때만 SCP 한계 문구가 빠진다', () => {
   const hasLimit = (r) => r.limits.some((l) => l.ko.includes('SCP'))
   assert.deepEqual([hasLimit(on), hasLimit(off)], [false, true])
-  assert.deepEqual(on.organization, { asked: true, hasRcp: true, accounts: { [ACCOUNTS.team]: 'applied', [ACCOUNTS.listed]: 'applied', [ACCOUNTS.manager]: 'manager' } })
+  assert.deepEqual(on.organization, { ...on.organization, asked: true, hasRcp: true, accounts: { [ACCOUNTS.team]: 'applied', [ACCOUNTS.listed]: 'applied', [ACCOUNTS.manager]: 'manager' } })
   assert.match(off.stdout, /SCP 확인 못 함/)
 })
 for (const env of [{ DEMO_DENY: 'describe-organization' }, { DEMO_DENY: 'list-roots' }, { DEMO_DENY: 'describe-policy' }, { DEMO_DENY: 'list-policies-for-target' }, { DEMO_DENY: 'list-parents' }])
@@ -79,6 +94,10 @@ test('한 계정의 정책만 못 읽으면 그 계정만 반영하지 않고, �
   assert.ok(read(r.blocked, 'team', 'reads-secrets', 'power-secrets'))
   // team의 RCP는 조직 밖에서 오는 assume을 막는다. listed는 조직 안이므로 막히지 않는다.
   assert.ok(read(r.findings, 'listed', 'moves-to-team', 'path-admin'))
+  // 넘어갈 Role이 있는 계정의 정책을 못 읽어도 그 계정으로 가는 길은 남는다
+  const target = scan({ DEMO_ORG_DENY: ACCOUNTS.team })
+  assert.ok(read(target.findings, 'listed', 'moves-to-team', 'path-admin'))
+  assert.deepEqual(target.notRead.filter((n) => n.what.ko.includes('넘어올 수')), [])
   // 위쪽 OU 하나만 못 읽어도 그 아래 계정은 반영하지 않는다
   assert.equal(scan({ DEMO_ORG_DENY: 'ou-acme-workloads' }).organization.accounts[ACCOUNTS.team], 'unknown')
 })
@@ -87,8 +106,11 @@ test('SCP를 확인했다 못 했다 하는 사이에 신규나 해소로 잘못
   scan({}, { out, org: '' })
   const applied = scan({}, { out })
   assert.deepEqual([applied.changes.added, applied.changes.resolved.map((f) => f.id)], [[], []])
+  // 정말로 없어진 위험은 조직 정책을 못 읽은 점검에서도 해소로 나온다
+  const gone = { ...read(off.findings, 'manager', 'admin', 'power-admin'), id: 'key-old|arn:aws:iam::101010101010:user/gone|', rule: 'key-old' }
+  writeFileSync(join(applied.dir, 'findings.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(applied.dir, 'findings.json'))), findings: [...applied.findings, gone] }))
   const lost = scan({ DEMO_DENY: 'list-roots' }, { out })
-  assert.deepEqual([lost.changes.added, lost.changes.resolved.map((f) => f.id)], [[], []])
+  assert.deepEqual([lost.changes.added, lost.changes.resolved.map((f) => f.id)], [[], [gone.id]])
 })
 test('--org-profile 없이 이름만 잘못 적으면 그렇다고 알린다', () => {
   const { status, stdout } = start(['--profiles', 'acme-manager', '--regions', 'ap-northeast-2', '--out', temp(), '--org-profile', 'typo'], fakeAws())

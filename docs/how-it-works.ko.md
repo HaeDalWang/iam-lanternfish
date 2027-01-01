@@ -41,9 +41,11 @@ flowchart LR
 조직 정책은 조직의 관리 계정이나 위임받은 계정에서만 읽을 수 있습니다. 그 계정의 프로필을 `--org-profile`로 주면 계정마다 루트까지 거치는 OU와 거기 붙은 정책을 모두 읽어 같이 계산합니다. 막히는지는 `iam-lens`가 계산합니다.
 
 - 조직 정책이 막아서 빠진 위험은 "SCP가 막음"으로 따로 보여 줍니다(`findings.json`의 `blocked`). 위험 개수에는 넣지 않습니다.
-- 조건이 늘 맞는 `Deny`만 막은 것으로 봅니다. 리전처럼 요청할 때 정해지는 조건이 붙었으면 위험을 그대로 두고 "조직 정책의 조건에 따라 막힐 수 있음"(`mayBeBlocked`)이라고 적습니다. `aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalOrgID`, `aws:PrincipalIsAWSService`는 사용자·Role마다 답이 정해지므로 바로 계산합니다.
+- 위험의 일부만 막혔으면 남은 위험에 "조직 정책이 일부를 막음"과 정책이 없을 때의 위험을 적습니다(`partlyBlocked`).
+- 조건이 늘 맞는 `Deny`만 막은 것으로 봅니다. 리전처럼 요청할 때 정해지는 조건이 붙었으면 위험을 그대로 두고 "조직 정책의 조건에 따라 막힐 수 있음"(`mayBeBlocked`)이라고 적습니다. `aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalOrgID`, `aws:PrincipalIsAWSService`는 사용자·Role마다 답이 정해지므로 바로 계산합니다. 값에 정책 변수(`${...}`)가 있으면 계산하지 않고 막힐 수 있다고만 적습니다.
 - 관리 계정과 Service-Linked Role에는 적용하지 않습니다([AWS 문서](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html)).
-- 한 계정에 걸리는 정책을 하나라도 읽지 못하면 그 계정에는 아무것도 반영하지 않습니다. 이때와 `--org-profile`을 주지 않았을 때는 화면 위쪽에 "SCP 확인 못 함"이 나옵니다.
+- 신뢰 정책에 적힌 바깥 계정이나 외부 IdP가 들어오는 것을 RCP가 막는지는 계산하지 않습니다. 그 계정의 RCP에 `sts:AssumeRole` 같은 작업을 막는 `Deny`가 있으면 위험을 그대로 두고 막힐 수 있다고 적습니다.
+- 한 계정에 걸리는 정책을 하나라도 읽지 못하면 그 계정에는 아무것도 반영하지 않습니다. 읽었어도 계산하다 실패하면 모든 계정에 반영하지 않습니다. 이때와 `--org-profile`을 주지 않았을 때는 화면 위쪽에 "SCP 확인 못 함"이 나옵니다.
 - 점검할 때마다 조직 정책 없이 한 번, 늘 막는 것만 넣고 한 번, 조건부 정책이 있으면 모두 넣고 한 번 더 계산합니다. AWS를 더 부르지는 않습니다.
 - RCP는 그 리소스가 있는 계정의 정책이 적용됩니다. 도구는 리소스 정책을 읽지 않으므로, 점검하지 않은 계정의 버킷을 읽는 길은 RCP가 있어도 없어도 나오지 않습니다.
 

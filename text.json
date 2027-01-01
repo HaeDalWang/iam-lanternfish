@@ -162,6 +162,7 @@
  "view.blocked": {"ko": "SCP가 막음", "en": "Blocked by SCP"},
  "view.blocked-both": {"ko": "SCP·RCP가 막음", "en": "Blocked by SCP/RCP"},
  "view.blocked-note": {"ko": "IAM 정책은 허용하지만 조직 정책이 막아서 위험으로 세지 않았습니다. 조직 정책을 풀면 다시 위험해집니다.", "en": "The IAM policies allow these, but organization policies block them, so they are not counted as findings. They come back if the organization policies change."},
+ "view.partly-blocked": {"ko": "조직 정책이 일부를 막음. 정책이 없으면: {names}", "en": "Organization policies block part of this. Without them: {names}"},
  "view.may-be-blocked": {"ko": "조직 정책의 조건에 따라 막힐 수 있음", "en": "May be blocked, depending on conditions in an organization policy"},
  "view.title": {"ko": "IAM 권한 지도", "en": "IAM permission map"},
  "view.tabs": {"ko": "보기 방식", "en": "Views"},
