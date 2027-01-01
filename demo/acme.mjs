@@ -1,8 +1,8 @@
 // 가상 회사 "acme". 계정 번호와 이름은 모두 지어냈다. 관리형 정책 문서만 AWS가 공개한 실제 내용이다.
-// 작업이 수백 개인 ReadOnlyAccess, ViewOnlyAccess, SecurityAudit는 이 도구의 판정과 관련된 작업만 골라 옮겼다(Sid: Excerpt).
+// 작업이 많은 ReadOnlyAccess, ViewOnlyAccess, SecurityAudit, AmazonECS_FullAccess는 이 도구의 판정과 관련된 작업만 골라 옮겼다(Sid: Excerpt).
 import { readFileSync, readdirSync } from 'node:fs'
 
-const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PATHS = '555566667777', UNTRUSTED = '666677778888', OTHER = '999900001111', PARTNER = '777788889999', MONITORING = '888877776666'
+const PROD = '111122223333', SHARED = '444455556666', LAB = '222233334444', REACH = '333344445555', PATHS = '555566667777', UNTRUSTED = '666677778888', OTHER = '999900001111', PAIRS = '121234345656', PARTNER = '777788889999', MONITORING = '888877776666'
 const REGION = 'ap-northeast-2'
 const ago = (days) => new Date(Date.now() - days * 864e5).toISOString()
 const dir = new URL('./policies/', import.meta.url)
@@ -146,6 +146,7 @@ export function accounts(step) {
     'acme-paths': pathsLab(PATHS),
     'acme-untrusted': pathsLab(UNTRUSTED, { isTrusted: false, passes: '*' }),
     'acme-other': pathsLab(OTHER, { passes: 'other-' }),
+    'acme-pairs': pairsLab(),
   }
 }
 
@@ -374,6 +375,60 @@ function pathsLab(id, { isTrusted = true, passes = 'admin-' } = {}) {
       ecs: hasCompute ? [{ resourceId: `arn:aws:ecs:${REGION}:${id}:task-definition/app:1`, configuration: { TaskRoleArn: role('ecs-tasks') } }] : [],
     } },
     trail: {},
+  }
+}
+/** 대상마다 다른 조건이 붙은 정책의 예. 테스트에서만 읽는다: --profiles acme-pairs */
+function pairsLab() {
+  const role = (name) => `arn:aws:iam::${PAIRS}:role/${name}`
+  const only = (name, ...inline) => ({ name, trusts: [service('backup')], last: 1, inline })
+  const on = (name, type) => ({ name, trusts: [service(type)], use: ['AdministratorAccess'], last: 1 })
+  const to = (...names) => ({ StringEquals: { 'iam:PassedToService': names.map((n) => `${n}.amazonaws.com`) } })
+  const runs = allow(['ec2:RunInstances', 'lambda:CreateFunction', 'lambda:InvokeFunction'])
+  const mfa = { Bool: { 'aws:MultiFactorAuthPresent': 'true' } }
+  const notFrom = (name) => deny('iam:PutRolePolicy', '*', { StringNotLike: { 'aws:PrincipalArn': role(name) } })
+  const recentDeny = (name) => deny('iam:PutRolePolicy', role(name), { NumericGreaterThanIfExists: { 'aws:MultiFactorAuthAge': '3600' } })
+  return {
+    id: PAIRS,
+    iam: account(PAIRS, {
+      policies: [{ name: 'tasks-only', versions: [[allow(['ec2:*', 'ecs:*']), allow('iam:PassRole', '*', { StringLike: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } })]] },
+        { name: 'server-only', versions: [[allow(['ec2:*', 'lambda:*']), allow('iam:PassRole', role('server-*'))]] },
+        { name: 'all-but-roles', versions: [[allBut('iam:*', role('*'))]] },
+        { name: 'ec2-wildcard', versions: [[allow(['ec2:*', 'lambda:*']), allow('iam:PassRole', '*', { StringLike: { 'iam:PassedToService': 'ec2.*' } })]] }],
+      roles: [
+        on('server-admin', 'ec2'), on('ecsInstanceRole-admin', 'ec2'), on('task-admin', 'ecs-tasks'), on('function-admin', 'lambda'),
+        { name: 'ecs-full', trusts: [service('backup')], use: ['AmazonECS_FullAccess'], last: 1 },
+        { name: 'ecs-full-capped', trusts: [service('backup')], use: ['AmazonECS_FullAccess'], boundary: 'tasks-only', last: 1 },
+        { ...only('ecs-full-denied', deny('iam:PassRole', role('task-admin'))), use: ['AmazonECS_FullAccess'] },
+        // Role마다 넘길 수 있는 서비스가 다르다. 맞게 짝지은 것과 엇갈린 것.
+        only('passes-right', runs, allow('iam:PassRole', role('server-admin'), to('ec2')), allow('iam:PassRole', role('function-admin'), to('lambda'))),
+        only('passes-crossed', runs, allow('iam:PassRole', role('server-admin'), to('lambda')), allow('iam:PassRole', role('function-admin'), to('ec2'))),
+        only('denied-crossed', runs, allow('iam:PassRole', [role('server-admin'), role('function-admin')]), deny('iam:PassRole', role('server-admin'), to('lambda')), deny('iam:PassRole', role('function-admin'), to('ec2'))),
+        only('denied-right', runs, allow('iam:PassRole', [role('server-admin'), role('function-admin')]), deny('iam:PassRole', role('server-admin'), to('ec2')), deny('iam:PassRole', '*', { StringNotEquals: to('ec2', 'ecs-tasks').StringEquals })),
+        // 같은 대상에 서비스만 다르면 둘 다 된다
+        only('passes-both', runs, allow('iam:PassRole', '*', to('ec2')), allow('iam:PassRole', '*', to('lambda'))),
+        // 한 문장이 빼놓은 대상을 다른 문장이 허용해서, 합치면 제한이 없다
+        only('two-halves', allow('iam:PutRolePolicy', role('unrelated')), allBut('iam:PutRolePolicy', role('unrelated'))),
+        // 권한 경계와 일부만 겹치면 겹치는 대상은 된다. 경계가 빼놓은 종류는 안 된다.
+        { ...only('capped-partly', runs, allow('iam:PassRole', role('*-admin'))), boundary: 'server-only' },
+        { ...only('capped-no-roles', allow('iam:PutRolePolicy')), boundary: 'all-but-roles' },
+        // Deny 둘의 조건 값이 와일드카드로만 겹친다. 둘 다 피하는 경우가 있으므로 안전하다고 하면 안 된다.
+        only('two-denies', allow('iam:PutRolePolicy'), notFrom('x-*'), notFrom('x-a*')),
+        only('same-exception', allBut('iam:PutRolePolicy', role('unrelated')), { ...allBut('iam:PutRolePolicy', role('unrelated')), Effect: 'Deny', Condition: { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } } }),
+        // 몇 개만 빼고 다 막는 Deny. 빼 둔 것은 된다.
+        only('only-app-functions', allow(['lambda:*', 'iam:PassRole']), { ...allBut('lambda:*', 'arn:aws:lambda:*:*:function:app-*'), Effect: 'Deny' }),
+        only('only-app-roles', allow('iam:*'), { ...allBut('iam:*', role('app-*')), Effect: 'Deny' }),
+        only('no-functions', allow(['lambda:*', 'iam:PassRole']), { ...allBut('lambda:*', 'arn:aws:s3:::acme-logs'), Effect: 'Deny' }),
+        only('app-functions-if-mfa', allow('lambda:*', 'arn:aws:lambda:*:*:function:app-*'), allow('iam:PassRole'), deny('lambda:*', 'arn:aws:lambda:*:*:function:app-*', { BoolIfExists: { 'aws:MultiFactorAuthPresent': 'false' } })),
+        only('many-denies', allow('*'), ...Array.from({ length: 12 }, (_, i) => deny('*', '*', { StringEquals: { 'aws:RequestedRegion': `region-${i}` }, Bool: { 'aws:SecureTransport': 'false' } }))),
+        only('deny-beats-condition', allow('iam:PutRolePolicy', '*', mfa), deny('iam:PutRolePolicy')),
+        // 권한 경계가 더 넓은 와일드카드로 허용해도 겹치는 만큼은 된다
+        { ...only('capped-by-wildcard', runs, allow('iam:PassRole', '*', to('ec2'))), boundary: 'ec2-wildcard' },
+        only('same-condition', allow('iam:PutRolePolicy', [role('same-condition'), role('unrelated')]), recentDeny('same-condition'), recentDeny('unrelated')),
+        only('one-half', allow('iam:PutRolePolicy', role('unrelated'))),
+        only('unrelated', allow('ec2:DescribeInstances')),
+      ],
+    }),
+    ec2: {}, config: { [REGION]: { lambda: [], ecs: [] } }, trail: {},
   }
 }
 function event(eventName, id, role, userIdentity) {

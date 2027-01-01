@@ -1,0 +1,39 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Excerpt",
+      "Effect": "Allow",
+      "Action": ["autoscaling:CreateAutoScalingGroup", "autoscaling:CreateLaunchConfiguration", "cloudformation:CreateStack", "cloudformation:UpdateStack", "codedeploy:CreateDeployment", "codedeploy:RegisterApplicationRevision", "ec2:CreateLaunchTemplate", "ec2:Describe*", "ec2:RunInstances", "ecs:*", "events:PutRule", "events:PutTargets", "iam:ListRoles", "lambda:ListFunctions", "logs:FilterLogEvents"],
+      "Resource": ["*"]
+    },
+    {
+      "Sid": "TasksPassRolePolicy",
+      "Action": "iam:PassRole",
+      "Effect": "Allow",
+      "Resource": ["*"],
+      "Condition": { "StringLike": { "iam:PassedToService": "ecs-tasks.amazonaws.com" } }
+    },
+    {
+      "Sid": "InfrastructurePassRolePolicy",
+      "Action": "iam:PassRole",
+      "Effect": "Allow",
+      "Resource": ["arn:aws:iam::*:role/ecsInfrastructureRole"],
+      "Condition": { "StringEquals": { "iam:PassedToService": "ecs.amazonaws.com" } }
+    },
+    {
+      "Sid": "InstancePassRolePolicy",
+      "Action": "iam:PassRole",
+      "Effect": "Allow",
+      "Resource": ["arn:aws:iam::*:role/ecsInstanceRole*"],
+      "Condition": { "StringLike": { "iam:PassedToService": ["ec2.amazonaws.com", "ec2.amazonaws.com.cn"] } }
+    },
+    {
+      "Sid": "AutoScalingPassRolePolicy",
+      "Action": "iam:PassRole",
+      "Effect": "Allow",
+      "Resource": ["arn:aws:iam::*:role/ecsAutoscaleRole*"],
+      "Condition": { "StringLike": { "iam:PassedToService": ["application-autoscaling.amazonaws.com", "application-autoscaling.amazonaws.com.cn"] } }
+    }
+  ]
+}

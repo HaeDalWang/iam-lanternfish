@@ -29,6 +29,7 @@ Comments, test names, and demo output are in Korean; `text.json` has every messa
 | `acme-prod`, `acme-shared` | The public demo. Changing them changes the screenshots. |
 | `acme-lab`, `acme-reach` | Tests only. One small Role or user per case. |
 | `acme-paths`, `acme-untrusted`, `acme-other` | Tests and `npm run coverage`. One user or Role per published path in `tools/pathfinding/paths.json`. In `acme-untrusted` no admin Role trusts the service, and in `acme-other` PassRole covers only a Role without permissions, so passing a Role must not lead to admin there. Paths that only change IAM still work in both. |
+| `acme-pairs` | Tests only. Policies with a different condition for each target. |
 
 To look at a test account on the screen (`XDG_CACHE_HOME` keeps the made-up policies out of your real cache):
 
