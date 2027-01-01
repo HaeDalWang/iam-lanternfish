@@ -228,6 +228,7 @@ function lab() {
         only('data-only-if-mfa', allow('dynamodb:Scan', '*', mfa)),
         only('files-all-denied', allow('s3:Get*'), deny(['s3:GetObject', 's3:GetObjectVersion'])),
         only('one-bucket-denied', allow('s3:GetObject'), deny('s3:GetObject', 'arn:aws:s3:::acme-billing/*')),
+        only('files-if-region', allow(['s3:GetObject', 's3:GetObjectVersion']), deny('s3:GetObject', '*', { StringNotEquals: { 'aws:RequestedRegion': REGION } })),
         { ...only('object-arn-denied', deny('s3:GetObject', 'arn:aws:s3:::*/*')), use: ['AmazonS3ReadOnlyAccess'] },
         { ...only('object-arns-denied', deny(['s3:GetObject', 's3:GetObjectVersion'], 'arn:aws:s3:::*')), use: ['AmazonS3ReadOnlyAccess'] },
         only('all-log-groups', allow('logs:FilterLogEvents', 'arn:aws:logs:*:*:log-group:*:*')),

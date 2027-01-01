@@ -19,7 +19,7 @@ cd iam-lanternfish
 npm ci --ignore-scripts
 npm test           # runs the real tool against made-up accounts
 npm run coverage   # counts how many published paths to admin are found
-npm run demo       # rebuilds docs/demo; open docs/demo/index.html in a browser
+npm run demo       # rebuilds docs/demo and the README picture; open docs/demo/index.html in a browser
 npm run test:install   # builds the npm package, installs it in an empty folder, and runs it
 ```
 
@@ -82,7 +82,7 @@ Run `node --test test/leave-org.test.mjs`. It should fail because the first list
   p.anywhere.has('organizations:LeaveOrganization') && 'leave-org',
   ```
 
-  `p.anywhere` also counts "every bucket" (`arn:aws:s3:::*`) as no limit. It does **not** hold actions that need a condition such as MFA. If your rule leaves those out, add that to "What it does not do yet" in both READMEs. Full admins get only the admin rule, so they never reach your line.
+  `p.anywhere` also counts "every bucket" (`arn:aws:s3:::*`) as no limit. It does **not** hold actions that need a condition such as MFA. If your rule leaves those out, add that to "What it does not do yet" in both guides. Full admins get only the admin rule, so they never reach your line.
 - `ORDER` lists the rules in the order the screen shows them, from most to least important. Add `'power-leave-org'` next to a rule of similar weight. The name is `power-` plus the name you used in `powersOf`.
 - `LEVEL` holds the risk level of weaker rules: first the usual level, then the level when the principal is attached to compute or open to outsiders. A rule that is not listed is `medium` and `high`, which fits permissions close to admin. If yours is weaker, add a line. If everything is red, nobody can decide.
 - `view.html` shows a new rule by itself in the map and in the details. Its lists `HOT` (more important rules) and the chips in the table are chosen by hand; leave them unless the rule belongs there.
@@ -101,7 +101,7 @@ Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin 
 
 **5. Run `npm test`** (about a minute). Your test should pass. `test/demo.test.mjs` may fail if your rule also flags a Role in the public demo, for example `partner-support`, which has `PowerUserAccess`. If that Role really has the risk, update the number of new findings in that test. If not, the rule is too wide.
 
-**6. Update what readers see:** the risk level table in `docs/how-it-works.md` and `docs/how-it-works.ko.md` (English is fine there too), both READMEs if a limit changed, and `npm run demo`. Commit the files it changes in `docs/demo`.
+**6. Update what readers see:** the risk level table in `docs/how-it-works.md` and `docs/how-it-works.ko.md` (English is fine there too), both guides (`docs/guide.md`, `docs/guide.ko.md`) if a limit changed, and `npm run demo`. Commit the files it changes in `docs/demo` and `docs/img`.
 
 ## What we check in a pull request
 

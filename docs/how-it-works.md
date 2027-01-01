@@ -251,7 +251,7 @@ The profile passed with `--org-profile` also needs the permissions below. Other 
 | `trust.mjs` | Judges OIDC trust policies |
 | `text.json`, `text.mjs` | Every message on the screen, in the terminal, and in the output files (Korean and English). A test fails if one side is missing. |
 | `view.html` | Screen template; data is inserted here to make `map.html` |
-| `demo/` | Fictional company data and mock `aws` CLI |
+| `demo/` | Fictional company data and mock `aws` CLI. `demo/picture.mjs` draws the first picture of the README from the demo result |
 | `demo/install-check.mjs` | Installs the packed tool into an empty folder and runs it to the end (`npm run test:install`) |
 | `tools/compare.mjs` | Compares permission results with the AWS Policy Simulator (`npm run compare`). Not part of the installed tool. |
 | `tools/pack.mjs` | Builds the npm package (`npm run pack`). Copies only the library files that run into `lib/`, which leaves out the AWS SDK. |

@@ -43,6 +43,9 @@ test('같은 데이터를 읽는 다른 작업과 로그 그룹의 흔한 ARN �
 test('버킷의 객체 ARN으로 막아도 GetObject만 막힌 것을 알아본다', () => {
   assert.equal(files(lab, 'object-arn-denied'), 'version')
   assert.match(find(lab, 'object-arn-denied', 'data').evidence.ko, /버전 지정 다운로드는 가능/)
+  // 조건이 맞을 때만 막히는 GetObject를 막혔다고 적지 않는다. 버전 지정으로는 늘 내려받는다.
+  assert.equal(files(lab, 'files-if-region'), 'yes')
+  assert.match(find(lab, 'files-if-region', 'data').evidence.ko, /^S3 파일\./)
   // 액세스 포인트로는 될 수 있어서 막혔다고 하지 않는다
   assert.equal(files(lab, 'object-arns-denied'), 'cond')
 })
