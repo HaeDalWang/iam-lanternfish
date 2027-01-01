@@ -230,6 +230,7 @@
  "view.ask.fix.permission": {"ko": "관리자로 이어지는 권한 줄이기 (예: {actions})", "en": "Reduce the permissions that lead to admin (such as {actions})"},
  "view.ask.fix.cuts": {"ko": "관리자까지 가는 경로 {paths}개 중 {cuts}개가 끊김", "en": "Cuts {cuts} of {paths} {paths|path|paths} to admin"},
  "view.ask.fix.cuts-next": {"ko": "앞의 것을 고친 뒤 남은 경로 {paths}개 중 {cuts}개가 끊김", "en": "Cuts {cuts} of the {paths} {paths|path|paths} left after the fixes above"},
+ "view.ask.fix.stuck": {"ko": "한 곳만 고쳐서 끊기는 경로가 더는 없습니다. 남은 {n}개는 모두 다른 길로 돌아갈 수 있습니다.", "en": "No other single fix cuts a path. The {n} left can all still get there another way."},
  "view.ask.fix.outside": {"ko": "외부에서 시작하는 경로 {n}개 포함", "en": "{n} of them from outside"},
  "view.ask.reach": {"ko": "외부에서 들어온 사람이 어디까지 갈 수 있나?", "en": "How far can someone from outside get?"},
  "view.ask.reach.a": {"ko": "들어올 수 있는 Role {n}개, 관리자까지 {admin}개", "en": "{n} {n|Role|Roles} to enter by, {admin} {admin|reaches|reach} admin"},

@@ -193,6 +193,7 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
   const strongest = new Map() // 관리자이거나 관리자가 될 수 있는 주체 → 조건부인가
   for (const p of principals) if (['admin', 'escalate'].some((w) => p.powers.includes(w))) strongest.set(p.arn, false)
   const alone = new Set(strongest.keys()) // 다른 주체를 거치지 않고 혼자서 관리자가 되는 주체
+  const weak = new Map(principals.filter((p) => p.powers.includes('escalate')).map((p) => [p.arn, ESCALATE.filter((a) => perms.get(p.arn).anywhere.has(a))]))
   const edits = [] // { from, to, action, conditional }: from이 to의 정책을 바꿔 권한을 올릴 수 있다
   for (const p of principals.filter((p) => !p.serviceLinked && !strongest.has(p.arn) && (raw.get(p.arn).x.PermissionsBoundary || ESCALATE.some((a) => perms.get(p.arn).scopes(a).length)))) {
     const { allows } = perms.get(p.arn)
@@ -234,6 +235,7 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
     const made = createsAdmin(p)
     const { ifCondition } = perms.get(p.arn)
     if (made || ifCondition) alone.add(p.arn)
+    if (made && !ifCondition) weak.set(p.arn, [made[0]])
     for (const allowConditional of [false, true]) {
       const edit = editWithin(p, allowConditional)
       if (allowConditional && ifCondition) raise(p, ifCondition.length ? say('evidence.condition-keys', { keys: ifCondition.join(', ') }) : say('evidence.partly'), true)
@@ -329,7 +331,9 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
   }
   // 신뢰 정책이 외부에 조건 없이 열린 Role. EKS는 클러스터 안에서만 열린 것이라 뺀다.
   const entrances = [...new Set(findings.filter((f) => ['trust-external', 'trust-github', 'trust-oidc'].includes(f.rule) || (f.rule === 'trust-anyone' && f.id.endsWith('|open'))).map((f) => f.principal))]
-  const fixFirst = findFixes({ principals, hops: [...hops, ...spare], edits, strong: alone, entrances,
+  // 같은 계정의 신뢰 정책에 주체가 직접 적혀 있으면 assume 권한이 없어도 넘어간다
+  const isDirect = (h) => h.how === 'assume' && accountOf(h.from) === accountOf(h.to) && principals.find((p) => p.arn === h.to).trusts.some((t) => t.kind === 'AWS' && [h.from, '*'].includes(t.who))
+  const fixFirst = findFixes({ principals, hops: [...hops, ...spare].map((h) => isDirect(h) ? { ...h, direct: true } : h), edits, strong: alone, weak, entrances,
     sure: new Set(principals.filter((p) => strongest.get(p.arn) === false || p.path?.every((h) => !h.conditional)).map((p) => p.arn)) })
   // 루트 사용자는 정책이 없어 위에서 다루지 않는다. 키가 있을 때만 목록에 넣는다.
   for (const arn of rootKeys) {

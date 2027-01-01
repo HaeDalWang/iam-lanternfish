@@ -66,7 +66,7 @@ The tool finds connections where permissions carry over, including roles attache
 The tool collects the paths to admin and finds, in order, up to 3 places where one fix cuts the most of them (`fixes.mjs`, `fixFirst` in `findings.json`).
 
 - **Path**: counted once per starting point. That is a user or Role that is not admin yet but can become admin through another one, or someone outside entering a Role whose trust policy is open without conditions. So a Role open to the outside can have two paths.
-- **Place to fix**: a Role's trust policy, or the permissions of a user or Role. Every connection that goes through it is removed and the paths are computed again. If a path can still get there another way, even one that works only when conditions match, it does not count as cut.
+- **Place to fix**: a Role's trust policy, or the permissions of a user or Role. It never suggests reducing a principal that is an admin to begin with. When a trust policy in the same account names a principal directly, that principal can assume the Role without any permission of its own, so only the trust policy counts as a place to fix. Every connection that goes through it is removed and the paths are computed again. If a path can still get there another way, even one that works only when conditions match, it does not count as cut.
 - **Order**: places that cut the most paths from outside come first, then those that cut the most paths. From the second one on, the count uses the paths left after the fixes above it.
 - The actions listed when permissions should be reduced are examples, one per connection. Other actions may lead to the same place, so check again after fixing.
 
