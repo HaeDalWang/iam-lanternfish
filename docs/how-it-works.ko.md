@@ -66,7 +66,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 
 ## 4. 위험도 판정
 
-관리자급 권한은 외부에서 조건 없이 들어올 수 있거나 컴퓨트에 붙어 있으면 `즉시 확인`으로 올립니다. 기준은 코드의 `iam-lanternfish.mjs`에, 이름과 설명은 `text.json`에 있습니다.
+관리자급 권한은 외부에서 조건 없이 들어올 수 있거나 컴퓨트에 붙어 있으면 `즉시 확인`으로 올립니다. 기준은 코드의 `analyze.mjs`에, 이름과 설명은 `text.json`에 있습니다.
 
 | 위험도 | 기준 |
 | --- | --- |
@@ -195,7 +195,8 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 
 | 경로 | 역할 |
 | --- | --- |
-| `iam-lanternfish.mjs` | 읽기, 판정, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
+| `iam-lanternfish.mjs` | 읽기, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
+| `analyze.mjs` | 연결 찾기, 경로 탐색, 위험도 판정 |
 | `permissions.mjs` | 사용자·Role 하나가 무엇을 어디에 어떤 조건으로 할 수 있는지 계산 |
 | `commands.mjs` | 조치 명령을 글자로 만들기 |
 | `exposure.mjs` | 권한이 뚫렸을 때 무엇이 새어 나가는지 판정 |

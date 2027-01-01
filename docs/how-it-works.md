@@ -66,7 +66,7 @@ The tool finds connections where permissions carry over, including roles attache
 
 ## 4. Rate risk
 
-Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `iam-lanternfish.mjs`, and their names and descriptions are in `text.json`.
+Admin-level permissions are raised to `Check immediately` if they can be reached externally without conditions or are attached to compute. The criteria are in `analyze.mjs`, and their names and descriptions are in `text.json`.
 
 | Risk level | Criteria |
 | --- | --- |
@@ -195,7 +195,8 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 
 | Path | Role |
 | --- | --- |
-| `iam-lanternfish.mjs` | Reading, rating, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `iam-lanternfish.mjs` | Reading, and writing files (`map.html`, `findings.json`, `map.json`) |
+| `analyze.mjs` | Finding connections and paths, and rating risks |
 | `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
 | `commands.mjs` | Writes the commands to respond, as text |
 | `exposure.mjs` | Judges what leaks if a principal is taken over |
