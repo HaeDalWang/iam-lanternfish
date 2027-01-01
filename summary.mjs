@@ -6,10 +6,12 @@ const URGENT = 5, LINES = 20
 export function summaryOf({ findings, blocked, accounts, notRead, organization, rules, changes, generatedAt }, lang) {
   const t = (key, params) => say(`summary.${key}`, params)[lang]
   const inLang = (text) => text?.[lang] ?? text ?? ''
-  // 이름과 오류 문장에도 계정 번호가 들어 있다. 마크다운으로 읽힐 글자는 지운다.
-  const safe = (text) => inLang(text).replace(/\d{12}/g, (id) => `…${id.slice(-4)}`).replace(/\b(?:AKIA|ASIA)[A-Z0-9]{8,}/g, '…').replace(/[\r\n|<>`*[\]]+/g, ' ')
-  const accountName = (id) => { const alias = accounts.find((a) => a.id === id)?.alias; return safe(alias ? `${alias} ${id}` : id) }
-  const who = (arn) => `${safe(arn.split(/[/:]/).at(-1))} (${accountName(arn.split(':')[4])})`
+  // 이름과 오류 문장에도 계정 번호가 들어 있다. 오류 문장은 200자에서 잘리므로 끝에 남은 조각도 가린다.
+  const safe = (text) => inLang(text).replace(/\d{12}/g, (id) => `…${id.slice(-4)}`).replace(/\d{5,}$/, '…').replace(/(?:AKIA|ASIA)(?:[A-Z0-9]{8,}|[A-Z0-9]+$)/g, '…').replace(/[\r\n`]+/g, ' ')
+  /** AWS에서 읽은 글자는 코드로 적는다. 마크다운이나 @멘션으로 읽히지 않는다. */
+  const code = (text) => `\`${safe(text)}\``
+  const accountName = (id) => { const alias = accounts.find((a) => a.id === id)?.alias; return code(alias ? `${alias} ${id}` : id) }
+  const who = (arn) => `${code(arn.split(/[/:]/).at(-1))} (${accountName(arn.split(':')[4])})`
   const line = (f) => `- ${t(f.severity)}: ${who(f.principal)}, ${safe(rules[f.rule]?.title ?? f.text)}`
   /** 너무 길면 앞부분만 적고 나머지는 수로 적는다 */
   const cut = (lines) => lines.length > LINES ? [...lines.slice(0, LINES), `- ${t('more', { n: lines.length - LINES })}`] : lines
@@ -28,7 +30,7 @@ export function summaryOf({ findings, blocked, accounts, notRead, organization, 
     ...(blocked.length ? ['', t('blocked', { n: blocked.length })] : []),
     ...(Object.values(organization.accounts).includes('unknown') ? ['', t('no-scp')] : []), '',
     ...(changes ? [...section(t('new'), added.map(line), t('none')), ...section(t('resolved'), changes.resolved.map(line), t('none'))] : [t('first'), '']),
-    ...section(t('not-read'), notRead.map((n) => `- ${accountName(n.account)} ${safe(n.what)}: ${safe(n.reason)}`), t('none')),
+    ...section(t('not-read'), notRead.map((n) => `- ${accountName(n.account)} ${code(`${inLang(n.what)}: ${inLang(n.reason)}`)}`), t('none')),
     ...section(t('urgent'), urgent, t('none')),
   ].join('\n')
 }

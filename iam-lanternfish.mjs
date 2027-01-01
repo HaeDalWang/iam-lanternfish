@@ -25,7 +25,7 @@ const OPTIONS = {
   out: { type: 'string', default: 'out' },
   lang: { type: 'string', default: '' },
   demo: { type: 'boolean', default: false },
-  'fail-on': { type: 'string', default: '' },
+  'fail-on': { type: 'string' },
   help: { type: 'boolean', short: 'h', default: false },
 }
 // 옵션을 읽다가 난 오류도 고른 언어로 알려야 해서 먼저 찾아 둔다
@@ -50,12 +50,13 @@ function options() {
 const opt = options()
 /** 종료 코드. 1은 점검을 돌리지 못한 것이다. */
 const EXIT = { found: 2, notRead: 3 }
-const [, onlyNew, failLevel] = opt['fail-on'].match(/^(new-)?(high|medium|low)$/) ?? []
+const [, onlyNew, failLevel] = opt['fail-on']?.match(/^(new-)?(high|medium|low)$/) ?? []
 // 예시 화면. 가상 회사의 계정을 읽는다. 지난 점검으로 잘못 비교되지 않게 결과 폴더도 따로 쓴다.
 if (opt.demo) Object.assign(opt, { profiles: 'acme-prod,acme-shared', regions: 'ap-northeast-2', 'org-profile': 'acme-manager', out: opt.out === OPTIONS.out.default ? 'iam-lanternfish-demo' : opt.out })
 if (opt.help) { console.log(say('cli.help', Object.fromEntries(Object.entries(OPTIONS).map(([k, o]) => [k, o.default])))[lang]); process.exit(0) }
 if (opt.lang && !LANGS.includes(opt.lang)) stop(seeHelp(say('cli.bad-value', { name: `--lang ${opt.lang}` })))
-if (opt['fail-on'] && !failLevel) stop(seeHelp(say('cli.bad-value', { name: `--fail-on ${opt['fail-on']}` })))
+// 빈 값도 잘못된 값이다. 자동으로 돌릴 때 변수가 비어 있으면 늘 통과하게 된다
+if (opt['fail-on'] !== undefined && !failLevel) stop(seeHelp(say('cli.bad-value', { name: `--fail-on ${opt['fail-on']}` })))
 const names = (text) => text.split(',').map((s) => s.trim()).filter(Boolean)
 const run = promisify(execFile)
 const day = 864e5
@@ -418,10 +419,9 @@ console.log(say('cli.open', { command: `${opener} "${join(dir, 'map.html')}"` })
 // ---------- 종료 코드: 자동으로 돌릴 때 이것만 보고 판단한다 ----------
 if (failLevel) {
   const isHit = (f) => rank[f.severity] <= rank[failLevel]
-  // 지난번에도 있었지만 그때는 이만큼 위험하지 않았던 것도 새 위험이다. 지난번에 없던 계정의 위험도 마찬가지다.
-  const before = prev ? [...prev.findings, ...plainOf(prev)] : []
-  const hasRisen = (f) => { const old = before.filter((o) => o.id === f.id); return old.length > 0 && !old.some(isHit) }
-  const hits = findings.filter((f) => isHit(f) && (!onlyNew || !prev || !same(f) || changes.added.includes(f.id) || hasRisen(f)))
+  // 지난번 화면에 이 위험도로 나온 것만 아는 위험이다. 화면의 신규·해소와 달리 조직 정책이 느슨해져 생긴 것도 새 위험으로 센다.
+  // 한 번 더 알리는 것은 괜찮지만 한 번도 안 알리면 안 된다.
+  const hits = findings.filter((f) => isHit(f) && !(onlyNew && prev?.findings.some((o) => o.id === f.id && isHit(o))))
   if (onlyNew && !prev) console.log(say('cli.fail-first')[lang])
   // 못 읽은 것이 있으면 위험이 없다고 할 수 없다. 둘 다면 찾은 위험이 먼저다.
   process.exitCode = hits.length ? EXIT.found : notRead.length ? EXIT.notRead : 0

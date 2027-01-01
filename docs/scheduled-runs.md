@@ -21,10 +21,10 @@ Codes 2 and 3 appear only with `--fail-on`. If there are both findings and unrea
 | `new-high`, `new-medium`, `new-low` | a finding at that severity or above was not in the previous check |
 
 - The previous check is the latest result in the `--out` folder. If there is none, every finding counts as new.
-- A finding whose severity went up counts as new, and so do the findings of an account that was not read last time.
+- These count as new too: a finding whose severity went up, the findings of an account that was not read last time, and findings that appear because an organization policy was loosened.
 - **`new-` tells you only once.** The next check passes even if you did not fix it. To keep failing on what is left, use `high`.
 
-An account where something can never be read keeps ending with 3. A Region without AWS Config is a common reason. Look at `Failed to read` in `summary.md`, then grant the permission or take that Region out of `--regions`. If you take it out, its Lambda and ECS are not checked.
+An account where something can never be read keeps ending with 3. A Region without AWS Config is a common reason. Look at `Failed to read` in `summary.md`, then grant the permission or take that Region out of `--regions`. **Without a Region, the Roles attached to its EC2, Lambda, ECS, and EKS and its CloudTrail records are not looked at at all.** Take out only Regions you have nothing in.
 
 ## The summary file
 

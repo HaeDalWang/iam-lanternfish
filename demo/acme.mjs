@@ -149,9 +149,9 @@ export function accounts(step) {
     'acme-other': pathsLab(OTHER, { passes: 'other-' }),
     'acme-pairs': pairsLab(),
     ...organizationLab(),
-    // 위험이 하나도 없고 모두 읽히는 계정. DEMO_QUIET=medium이면 중간 위험이 하나 생긴다.
+    // 위험이 하나도 없고 모두 읽히는 계정. DEMO_QUIET이 medium이나 high면 그만큼 위험한 Role이 된다.
     'acme-quiet': { id: QUIET, trail: {}, ec2: {}, config: { [REGION]: { lambda: [], ecs: [] } }, iam: account(QUIET, { roles: [
-      { name: 'web', trusts: [service('ec2')], last: 1, inline: [allow('s3:GetObject', process.env.DEMO_QUIET ? '*' : 'arn:aws:s3:::acme-web/*')] },
+      { name: 'web', trusts: [service('ec2'), ...(process.env.DEMO_QUIET === 'high' ? [trust({ AWS: '*' })] : [])], last: 1, inline: [process.env.DEMO_QUIET ? allow('s3:GetObject') : allow('s3:GetObject', 'arn:aws:s3:::acme-web/*')] },
     ] }) },
     'acme-large': { id: LARGE, config: {}, trail: {}, ec2: {}, iam: account(LARGE, { roles: manyRoles() }) },
   }
