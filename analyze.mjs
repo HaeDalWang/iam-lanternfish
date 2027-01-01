@@ -2,6 +2,7 @@
 import { whoCan } from '@actsecurity/iam-lens'
 import { CONFIG, DATA, SECRETS, blast, files, reads, readsText, takes } from './exposure.mjs'
 import { ANY_NAME, ESCALATE, conditionOf, coversAll, details, fields, list, overlap, permissions } from './permissions.mjs'
+import { clientFor } from './organization.mjs'
 import { TEXT, asIs, joined, say } from './text.mjs'
 import { irsaOf, openTrust } from './trust.mjs'
 
@@ -28,6 +29,8 @@ const ORDER = [
   'many-callers', 'key-old', 'unused',
 ]
 export const RULES = Object.fromEntries(ORDER.map((r) => [r, { title: TEXT[`rule.${r}.title`], why: TEXT[`rule.${r}.why`], tag: TEXT[`rule.${r}.tag`] }]))
+/** 어느 쪽이든 관리자가 된다는 뜻인 기준 */
+export const ADMIN_RULES = ['power-admin', 'power-raise', 'power-escalate', 'power-admin-cond', 'path-admin']
 const KEY_DAYS = 90 // AWS Security Hub의 IAM.3 기준
 const tail = (id) => `…${id.slice(-4)}`
 const accountOf = (p) => /^\d{12}$/.test(p) ? p : p.split(':')[4]
@@ -49,7 +52,7 @@ export async function analyze({ client, configs, accounts, read, compute, lost, 
   const versions = new Map() // 고객 관리형 정책 ARN → 버전 수
   for (const g of read.filter(Boolean)) for (const p of g.Policies) versions.set(p.Arn, p.PolicyVersionList.length)
   for (const g of read.filter(Boolean)) for (const x of [...g.UserDetailList, ...g.RoleDetailList]) {
-    const p = await permissions(client, x.Arn)
+    const p = await permissions(clientFor(client, x.Arn), x.Arn)
     const node = {
       arn: x.Arn, type: x.RoleName ? 'role' : 'user', name: x.RoleName ?? x.UserName, account: x.Arn.split(':')[4],
       serviceLinked: x.Path.startsWith('/aws-service-role/'), created: x.CreateDate, lastUsed: x.RoleLastUsed?.LastUsedDate,

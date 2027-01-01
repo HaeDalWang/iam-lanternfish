@@ -3,12 +3,13 @@
 // AWS 호출은 aws CLI의 읽기 명령뿐이다. 환경변수 값이 응답에 담기는 API(lambda list-functions,
 // ecs describe-task-definition)는 부르지 않는다.
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
-import { RULES, analyze, computeName } from './analyze.mjs'
+import { ADMIN_RULES, RULES, analyze, computeName } from './analyze.mjs'
 import { commandsFor } from './commands.mjs'
+import { hasConditions, hasRcp, readOrganization, saveOrganization } from './organization.mjs'
 import { list } from './permissions.mjs'
 import { openStore, saveAccount } from './store.mjs'
 import { LANGS, TEXT, asIs, joined, say } from './text.mjs'
@@ -17,6 +18,7 @@ import { getCollectClient, loadCollectConfigs } from '@actsecurity/iam-lens'
 const OPTIONS = {
   profiles: { type: 'string', default: 'default' },
   regions: { type: 'string', default: 'ap-northeast-2,us-east-1' },
+  'org-profile': { type: 'string', default: '' },
   out: { type: 'string', default: 'out' },
   lang: { type: 'string', default: 'ko' },
   help: { type: 'boolean', short: 'h', default: false },
@@ -263,17 +265,48 @@ const read = await Promise.all(Object.values(Object.groupBy(signedIn, (s) => s?.
 }))
 if (!accounts.length) stop(notRead.some((n) => n.reason === NO_CLI) ? NO_CLI : joined(notRead.map((n) => say('cli.not-read', n)), '\n'))
 
-// ---------- 2. 계산 ----------
-const configFile = join(dir, 'iam-collect.json')
-writeFileSync(configFile, JSON.stringify({ iamCollectVersion: '0.1.244', storage }))
-const configs = await loadCollectConfigs([configFile])
-const client = await getCollectClient(configs, 'aws')
-// 계정이 하나라도 빠지면 계정을 넘는 경로를 못 찾고도 안전하다고 나온다
-const stored = await client.allAccounts()
-if (accounts.some((a) => !stored.includes(a.id))) stop(say('cli.store-lost', { all: accounts.map((a) => a.id).join(', '), found: stored.join(', ') || '-' }))
+// 조직 정책(SCP·RCP)은 관리 계정이나 위임받은 계정에서만 읽을 수 있어 프로필을 따로 받는다
+const orgProfile = opt['org-profile'].trim()
+const org = orgProfile ? await readOrganization((...args) => aws(orgProfile, regions[0], 'organizations', ...args), each, accounts.map((a) => a.id)).catch((e) => {
+  notRead.push({ account: orgProfile, what: say('miss.org'), reason: why(e) })
+}) : undefined
+for (const [account, e] of org?.failed ?? []) notRead.push({ account, what: say('miss.org'), reason: why(e) })
+/** 계정 → 조직 정책을 반영했는가: 'applied' | 'manager'(관리 계정에는 적용되지 않음) | 'unknown' */
+const orgStates = Object.fromEntries(accounts.map(({ id }) => [id, org?.members[id] ? 'applied' : org?.manager === id ? 'manager' : 'unknown']))
 
-const { principals, hops, findings, raw, ...analyzed } = await analyze({ client, configs, accounts, read, compute, lost, unread, keysOf, assumed, rootKeys, why })
+// ---------- 2. 계산 ----------
+/** 저장한 데이터로 위험을 계산한다. 폴더를 나누는 것은 조직 정책이 있을 때와 없을 때를 따로 계산하기 위해서다. */
+async function calculate(name) {
+  const configFile = join(dir, `${name}.json`)
+  writeFileSync(configFile, JSON.stringify({ iamCollectVersion: '0.1.244', storage: { ...storage, path: name.replace('iam-collect', 'iam-data') } }))
+  const configs = await loadCollectConfigs([configFile])
+  const client = await getCollectClient(configs, 'aws')
+  // 계정이 하나라도 빠지면 계정을 넘는 경로를 못 찾고도 안전하다고 나온다
+  const stored = await client.allAccounts()
+  if (accounts.some((a) => !stored.includes(a.id))) stop(say('cli.store-lost', { all: accounts.map((a) => a.id).join(', '), found: stored.join(', ') || '-' }))
+  return analyze({ client, configs, accounts, read, compute, lost, unread, keysOf, assumed, rootKeys, why })
+}
+/** 조직 정책까지 저장한 사본으로 다시 계산한다 */
+async function calculateWith(org, name, options) {
+  const path = `iam-data-${name}`
+  cpSync(storage.path, path, { recursive: true })
+  await saveOrganization(openStore({ ...storage, path }), org, options)
+  return calculate(`iam-collect-${name}`)
+}
+const withoutOrg = await calculate('iam-collect')
+const isOrgApplied = Object.values(orgStates).includes('applied')
+// 늘 막는 것만 뺀 결과를 보여 준다. 조건에 따라 막는 정책까지 빼면 되는 위험이 사라진다.
+const { principals, hops, findings, raw, ...analyzed } = isOrgApplied ? await calculateWith(org, 'org', { onlyAlways: true }) : withoutOrg
 notRead.push(...analyzed.notRead)
+const isSameRisk = (f, g) => f.principal === g.principal && (f.rule === g.rule || (ADMIN_RULES.includes(f.rule) && ADMIN_RULES.includes(g.rule)))
+/** 조직 정책이 없었으면 위험이었을 것 */
+const blocked = isOrgApplied ? withoutOrg.findings.filter((f) => !findings.some((g) => isSameRisk(f, g))) : []
+if (isOrgApplied && hasConditions(org)) {
+  const all = await calculateWith(org, 'org-all', { onlyAlways: false })
+  // 막는 조건이 모두 맞아도 그대로 남거나 여전히 조건 없이 관리자가 되면 막히지 않는 것이다
+  const stays = (f) => all.findings.some((g) => isSameRisk(f, g) && ((g.rule === f.rule && JSON.stringify(g.evidence) === JSON.stringify(f.evidence)) || ['power-admin', 'power-raise', 'power-escalate'].includes(g.rule)))
+  for (const f of findings) if (!stays(f)) f.mayBeBlocked = true
+}
 
 // ---------- 3. 쓰기 ----------
 const rank = { high: 0, medium: 1, low: 2 }
@@ -285,13 +318,18 @@ const OLD = { 높음: 'high', 중간: 'medium', 낮음: 'low', '조건 없음': 
 if (prev) prev.findings = prev.findings.map((f) => ({ ...f, severity: OLD[f.severity] ?? f.severity, id: f.id.replace(/(?<=\|)조건 [없있]음$/, (k) => OLD[k]) }))
 const own = new Set(accounts.map((a) => a.id))
 // 이번에 읽은 계정끼리만 비교한다. 못 읽은 계정이 '해결됨'으로 보이면 안 된다.
-const same = (f) => own.has(f.principal.split(':')[4]) && prev.accounts.some((a) => a.id === f.principal.split(':')[4])
-const changes = prev && {
-  since: prevDir,
-  added: findings.filter((f) => same(f) && !prev.findings.some((o) => o.id === f.id)).map((f) => f.id),
+const accountOf = (f) => f.principal.split(':')[4]
+const same = (f) => own.has(accountOf(f)) && prev.accounts.some((a) => a.id === accountOf(f))
+// 조직 정책을 지난번과 다르게 반영했으면, 그것 때문에 생기고 없어진 것은 변화로 세지 않는다
+const isApplied = (states, f) => list(states?.[accountOf(f)]).some((s) => s !== 'unknown')
+const wasApplied = (f) => isApplied(prev.organization?.accounts, f)
+const isNew = (f) => ![...prev.findings, ...(isApplied(orgStates, f) ? [] : list(prev.blocked))].some((o) => o.id === f.id)
+  && (wasApplied(f) || !isApplied(orgStates, f) || withoutOrg.findings.some((g) => g.id === f.id))
+const isGone = (o) => ![...findings, ...blocked].some((f) => f.id === o.id)
   // 이번에 키를 못 읽었으면 지난 키 위험이 없어졌다고 볼 수 없다
-  resolved: prev.findings.filter((o) => same(o) && !(o.rule === 'key-old' && lost[o.principal.split(':')[4]]?.has('keys')) && !(o.rule === 'key-root' && lost[o.principal.split(':')[4]]?.has('root-key')) && !findings.some((f) => f.id === o.id)),
-}
+  && !(o.rule === 'key-old' && lost[accountOf(o)]?.has('keys')) && !(o.rule === 'key-root' && lost[accountOf(o)]?.has('root-key'))
+  && !(wasApplied(o) && !isApplied(orgStates, o) && findings.some((f) => f.principal === o.principal))
+const changes = prev && { since: prevDir, added: findings.filter((f) => same(f) && isNew(f)).map((f) => f.id), resolved: prev.findings.filter((o) => same(o) && isGone(o)) }
 // ---------- 조치 명령: 글자로만 만들고 실행하지 않는다 ----------
 const commands = {}
 for (const p of principals) {
@@ -313,15 +351,17 @@ for (const p of principals) {
   commands[p.arn] = { ...made, inUse: used.length ? joined(used, ', ') : undefined, isUseUnknown: isUseUnknown || undefined, isSelf: isSelf || undefined }
 }
 
-const limits = ['scp', 'resource-policy', 'unconditional', 'paths', 'reuse', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
-const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, limits }
+const limits = [...(Object.values(orgStates).includes('unknown') ? ['scp'] : []), 'resource-policy', 'unconditional', 'paths', 'reuse', 'irsa', 'oidc', 'trail'].map((k) => say(`limit.${k}`))
+const head = { generatedAt: new Date().toISOString(), lang, accounts, regions, notRead, skipped: skipped.length ? skipped : undefined, organization: { asked: !!orgProfile, accounts: orgStates, hasRcp: isOrgApplied && hasRcp(org) }, limits }
 const high = findings.filter((f) => f.severity === 'high').length
 const write = (name, text) => writeFileSync(join(dir, name), text, { mode: 0o600 })
-write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length }, findings, commands }, null, 1))
-const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, compute, principals, hops, commands }
+write('findings.json', JSON.stringify({ ...head, changes, counts: { principals: principals.length, compute: compute.length, high, all: findings.length, blocked: blocked.length }, findings, blocked, commands }, null, 1))
+const map = { ...head, rules: RULES, text: Object.fromEntries(Object.entries(TEXT).filter(([k]) => /^(view|compute|data|blast)\./.test(k))), changes, findings, blocked, compute, principals, hops, commands }
 write('map.json', JSON.stringify(map))
 write('map.html', readFileSync(new URL('./view.html', import.meta.url), 'utf8').replace('/*DATA*/null', () => JSON.stringify(map).replace(/</g, '\\u003c')))
 console.log(say('cli.summary', { accounts: accounts.length, principals: principals.length, compute: compute.length, all: findings.length, high })[lang])
+if (blocked.length) console.log(say('cli.blocked', { n: blocked.length })[lang])
+if (!orgProfile) console.log(say('cli.org-off')[lang])
 for (const s of skipped) console.log(say(s.reason ? 'cli.skipped-failed' : 'cli.skipped', s)[lang])
 for (const n of notRead) console.log(say('cli.not-read', n)[lang])
 console.log(say('cli.files', { html: join(dir, 'map.html'), json: join(dir, 'findings.json') })[lang])

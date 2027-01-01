@@ -34,7 +34,18 @@ The tool calculates actually allowed actions rather than relying on strings writ
 
 A condition applies only to the targets of the statement it is written in. For example, the AWS managed policy `AmazonECS_FullAccess` can pass any Role to ECS tasks, but only Roles whose names start with `ecsInstanceRole` to EC2. `iam-lens` merges two such statements into one, so `permissions.mjs` replaces its three steps that merge, intersect, and subtract statements. If a `Deny` has a condition, or the targets of a policy and a permissions boundary only partly overlap, the permission counts as "only when conditions match". `npm test` compares this calculation with a direct evaluation of every statement on 500 random policies.
 
-Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). SCPs, RCPs, and resource policies such as bucket or KMS key policies are not included.
+Permissions written for resources that cannot use that action are excluded (for example, `s3:ListAllMyBuckets` scoped to a single bucket). Resource policies such as bucket or KMS key policies are not included.
+
+### Organization policies (SCPs and RCPs)
+
+Organization policies can only be read from the organization's management account or a delegated administrator account. Pass a profile of that account with `--org-profile`, and the tool reads every OU between each account and the root, and every policy attached along the way. `iam-lens` computes what they block.
+
+- Findings that disappear because of an organization policy are listed separately as "Blocked by SCP" (`blocked` in `findings.json`). They are not counted as findings.
+- Only a `Deny` that always applies counts as blocking. When its condition depends on the request, such as the region, the finding stays and is marked "May be blocked, depending on conditions in an organization policy" (`mayBeBlocked`). `aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalOrgID`, and `aws:PrincipalIsAWSService` have one fixed answer per user or Role, so they are evaluated.
+- They are not applied to the management account or to service-linked roles ([AWS documentation](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html)).
+- If any policy that applies to an account cannot be read, none are applied to that account. In that case, and without `--org-profile`, "SCPs not checked" appears at the top of the screen.
+- Each check computes once without organization policies, once with only what they always block, and, if there are conditional policies, once more with all of them. This sends no extra calls to AWS.
+- An RCP applies to resources in the account it covers. Because the tool does not read resource policies, ways to read a bucket in an account that was not checked are never shown, with or without RCPs.
 
 ## 3. Find connections
 
@@ -191,6 +202,27 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 }
 ```
 
+The profile passed with `--org-profile` also needs the permissions below. Other profiles do not.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "organizations:DescribeOrganization",
+        "organizations:ListRoots",
+        "organizations:ListParents",
+        "organizations:ListPoliciesForTarget",
+        "organizations:DescribePolicy"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
 ## Code layout
 
 | Path | Role |
@@ -198,6 +230,7 @@ Only the IAM read permissions are required. If the remaining permissions are mis
 | `iam-lanternfish.mjs` | Reading, and writing files (`map.html`, `findings.json`, `map.json`) |
 | `analyze.mjs` | Finding connections and paths, and rating risks |
 | `permissions.mjs` | Works out what one user or Role can do, where, and under which conditions |
+| `organization.mjs` | Reads organization policies (SCPs and RCPs) and stores them so `iam-lens` can read them |
 | `commands.mjs` | Writes the commands to respond, as text |
 | `exposure.mjs` | Judges what leaks if a principal is taken over |
 | `store.mjs` | Stores the IAM data for `iam-lens` to read |

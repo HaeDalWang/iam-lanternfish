@@ -41,7 +41,7 @@ details{border-bottom:1px solid var(--line);padding:7px 0;overflow-wrap:anywhere
   <nav id="tabs"></nav>
   <select id="acct" hidden></select><span id="when" class="dim"></span>
   <span class="sp"></span>
-  <button id="notread" class="c s1" hidden></button>
+  <button id="scp" class="c s1" hidden></button><button id="notread" class="c s1" hidden></button>
   <label><input id="slr" type="checkbox"> <span id="slrtext"></span></label>
   <input id="q" type="search">
   <select id="lang"><option value="ko" lang="ko">한국어</option><option value="en" lang="en">English</option></select>
@@ -75,6 +75,10 @@ const SVC={'cloudformation.amazonaws.com':'CloudFormation','codebuild.amazonaws.
 const idpName=(who)=>who.split('/').slice(1).join('/')||who
 const svc=(s)=>SVC[s]??s.replace('.amazonaws.com','')
 const of={};for(const f of D.findings)(of[f.principal]??=[]).push(f)
+/** 조직 정책이 막아 위험에서 빠진 것 */
+const stopped={};for(const f of D.blocked)(stopped[f.principal]??=[]).push(f)
+const blockedBy=()=>t(D.organization.hasRcp?'blocked-both':'blocked'),blockedChip=(arn)=>stopped[arn]&&el('span','c',blockedBy())
+const unchecked=()=>D.accounts.filter(a=>D.organization.accounts[a.id]==='unknown')
 const rank=(arn)=>Math.min(3,...(of[arn]??[]).map(f=>SEV[f.severity]))
 const has=(arn,rule)=>(of[arn]??[]).find(f=>f.rule===rule)
 const tag=(f)=>L(D.rules[f.rule].tag).replace('{evidence}',()=>L(f.evidence))
@@ -112,7 +116,7 @@ function blastFrom(p){
 }
 
 // ---------- 상태: 주소(#)에 담아 브라우저 뒤로 가기와 같은 길을 쓴다 ----------
-const VIEWS=['map','ask','table']
+const VIEWS=['map','ask','table'],PANES=['notread','scp'] // 사용자·Role이 아닌 것을 고른 오른쪽 칸
 let S={view:'map',pick:null,ask:null},account=''
 const SOURCES=['external','compute','same','idp','service']
 const open={external:1,compute:1,same:1,idp:1,service:1,0:1,1:1}
@@ -129,7 +133,7 @@ function choose(id){
 }
 function show(){
   const h=new URLSearchParams(location.hash.slice(1)),id=h.get('pick')
-  S={view:VIEWS.includes(h.get('view'))?h.get('view'):'map',pick:byArn[id]||D.rules[id]||entries.has(id)||id==='notread'?id:null,ask:h.get('ask')}
+  S={view:VIEWS.includes(h.get('view'))?h.get('view'):'map',pick:byArn[id]||D.rules[id]||entries.has(id)||PANES.includes(id)?id:null,ask:h.get('ask')}
   draw();$('side').scrollTop=0
 }
 onpopstate=()=>{show();history.replaceState(history.state,'',hash(S))}
@@ -163,14 +167,14 @@ function mapView(main){
   const near=new Set([S.pick,role,...way])
   if(S.pick)for(const[a,b]of edges){if(a===S.pick||a===role)near.add(b);if(b===S.pick||b===role)near.add(a)}
   if(way.length)for(const r of ADMIN)if(has(way.at(-1),r))near.add(r)
-  const state=(id)=>S.pick&&S.pick!=='notread'?id===S.pick?' sel':near.has(id)?'':' off':''
+  const state=(id)=>S.pick&&!PANES.includes(S.pick)?id===S.pick?' sel':near.has(id)?'':' off':''
   const mid=list().filter(match).sort(order),shown=new Set()
   RANKS.forEach(i=>{
     const rows=mid.filter(p=>rank(p.arn)===i);if(!rows.length)return
     const[h,on]=foldHead(i,rankName(i),rows.length,!!q);M.append(h)
     for(const p of rows){
       if(!on&&!way.includes(p.arn)&&p.arn!==S.pick){box[p.arn]=h;continue}
-      const step=way.length?way.indexOf(p.arn):-1,b=button('n'+state(p.arn),p.arn,step>=0&&el('i','',step+1),el('span','',name(p.arn)),chips(p.arn,HOT).slice(0,1))
+      const step=way.length?way.indexOf(p.arn):-1,b=button('n'+state(p.arn),p.arn,step>=0&&el('i','',step+1),el('span','',name(p.arn)),chips(p.arn,HOT)[0]??blockedChip(p.arn))
       b.title=`${kind(p)} ${p.name}`;M.append(box[p.arn]=b);shown.add(p.arn)
     }
   })
@@ -194,7 +198,7 @@ function mapView(main){
     if(!on&&(A.classList.contains('fold')||B.classList.contains('fold')||worst(b)===2))continue
     const k=A.dataset.id+'|'+B.dataset.id;if(done.has(k))continue;done.add(k)
     const x=at(A),y=at(B),m=(x.r+y.l)/2,d=`M${x.r} ${x.y}C${m} ${x.y} ${m} ${y.y} ${y.l} ${y.y}`
-    on?late.push(d):line(d,S.pick&&S.pick!=='notread'?'off':'')
+    on?late.push(d):line(d,S.pick&&!PANES.includes(S.pick)?'off':'')
   }
   late.forEach(d=>line(d,'on'))
   way.slice(1).forEach((b,i)=>{const x=at(box[way[i]]),y=at(box[b]);line(`M${x.r} ${x.y}C${x.r+50} ${x.y} ${y.r+50} ${y.y} ${y.r} ${y.y}`,'up')})
@@ -265,7 +269,7 @@ function tableView(main){
     for(const x of rows){
       if(!on&&x.arn!==S.pick)continue
       const b=button('nm',x.arn,name(x.arn));b.title=x.name;if(x.arn===S.pick)b.setAttribute('aria-pressed','true')
-      const path=has(x.arn,'path-admin'),tr=el('tr',`r${x.arn===S.pick?' on':''}`,null,[many&&el('td','dim',acct(x.account)),el('td','',null,b,el('span','dim',` ${kind(x)}`)),el('td','',null,chips(x.arn,['key-root','policy-unread',...ADMIN,'power-broad','power-passrole','power-secrets','power-data','key-old'])),el('td','',null,path&&el('span','c s0',L(path.evidence))),el('td','',null,[['trust-anyone','who.anyone'],['trust-external','no-cond'],['trust-github','who.github'],['trust-oidc','who.oidc'],['trust-eks','who.eks'],['trust-external-cond','who.cond']].filter(([r])=>has(x.arn,r)).map(([r,k])=>el('span',`c s${SEV[has(x.arn,r).severity]}`,t(k)))),el('td','',callers(x.arn).length||''),el('td','',servers(x.arn).map(computeShort).join(', ')),el('td','dim',lastUsed(x))])
+      const path=has(x.arn,'path-admin'),tr=el('tr',`r${x.arn===S.pick?' on':''}`,null,[many&&el('td','dim',acct(x.account)),el('td','',null,b,el('span','dim',` ${kind(x)}`)),el('td','',null,chips(x.arn,['key-root','policy-unread',...ADMIN,'power-broad','power-passrole','power-secrets','power-data','key-old']),' ',blockedChip(x.arn)),el('td','',null,path&&el('span','c s0',L(path.evidence))),el('td','',null,[['trust-anyone','who.anyone'],['trust-external','no-cond'],['trust-github','who.github'],['trust-oidc','who.oidc'],['trust-eks','who.eks'],['trust-external-cond','who.cond']].filter(([r])=>has(x.arn,r)).map(([r,k])=>el('span',`c s${SEV[has(x.arn,r).severity]}`,t(k)))),el('td','',callers(x.arn).length||''),el('td','',servers(x.arn).map(computeShort).join(', ')),el('td','dim',lastUsed(x))])
       tr.onclick=(e)=>{if(!e.target.closest('button'))choose(x.arn)};body.append(tr)
     }
   })
@@ -283,6 +287,7 @@ function home(side){
   side.append(el('h2','',t('summary')),el('p','dim',c?t('since',{added:c.added.length,resolved:c.resolved.length}):t('first')))
   section(side,t('look-first',{all:top.length,n:Math.min(5,top.length)}),people(top.slice(0,5).map(p=>p.arn)))
   section(side,`${t('not-read')} (${D.notRead.length})`,unread())
+  const held=list().filter(p=>stopped[p.arn]).sort(order);section(side,`${blockedBy()} (${held.length})`,held.length?[el('p','dim',t('blocked-note')),...held.map(p=>link(p.arn,name(p.arn),stopped[p.arn].map(tag).join(' · ')))]:[])
   side.append(el('h3','',t('limits')),el('ul','dim',null,D.limits.map(l=>el('li','',L(l)))))
 }
 function steps(side,p){
@@ -328,7 +333,8 @@ function detail(side,p){
   const i=rank(p.arn),r=p.recent
   side.append(el('span',`c s${i}`,p.serviceLinked?t('skipped'):rankName(i)),el('h2','',p.name),el('p','dim',[kind(p),acct(p.account),lastUsedText(p)].filter(Boolean).join(', ')))
   steps(side,p);blastRows(side,p)
-  section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`))))
+  section(side,t('matched'),(of[p.arn]??[]).map(f=>el('div','why',null,fresh.has(f.id)&&el('span','c s1',t('new')),fresh.has(f.id)&&' ',el('b','',ruleTitle(f.rule)),el('div','dim',`${L(D.rules[f.rule].why)}${f.evidence?` (${L(f.evidence)})`:''}`),f.mayBeBlocked&&el('div','dim',t('may-be-blocked')))))
+  section(side,blockedBy(),stopped[p.arn]?[el('p','dim',t('blocked-note')),...stopped[p.arn].map(f=>el('div','why',ruleTitle(f.rule)))]:[])
   keyRows(side,p);commandRows(side,p)
   section(side,t('used-by'),servers(p.arn).map(c=>link(c.id,computeName(c),`${c.type}, ${c.region}`)))
   if(p.type==='role'){
@@ -346,9 +352,14 @@ function detail(side,p){
   if(p.trusts.length)side.append(el('details','',null,el('summary','',`${t('trust')} (${p.trusts.length})`),p.trusts.map(s=>el('div','why',s.who,s.condition&&el('div','dim',t('condition',{json:JSON.stringify(s.condition)}))))))
   side.append(el('details','',null,el('summary','',`${t('policies')} (${p.policies.length})`),p.policies.map(x=>el('div','why',x.inline?t('inline',x):x.name))))
 }
+function scpPane(side){
+  side.append(el('h2','',t('scp-unknown')),el('p','',t('scp-unknown-why')),el('p','dim',t(D.organization.asked?'scp-failed':'scp-how')))
+  section(side,`${t('scp-accounts')} (${unchecked().length})`,unchecked().map(a=>el('div','why',acctFull(a.id))))
+}
 function sideView(side){
   const id=S.pick,c=D.compute.find(c=>c.id===id),r=D.rules[id]
-  if(!id||id==='notread')home(side)
+  if(id==='scp')scpPane(side)
+  else if(!id||id==='notread')home(side)
   else if(byArn[id])detail(side,byArn[id])
   else if(c){side.append(el('h2','',computeName(c)),el('p','dim',`${c.type}, ${acct(c.account)}, ${c.region}`));const p=byArn[c.role];if(p){section(side,t('linked-role'),people([p.arn]));steps(side,p);blastRows(side,p);perms(side,p)}else side.append(el('p','',c.role?t('unread-role',c):t('no-role')))}
   else{const a=people(edges.filter(e=>r?e[1]===id&&list().some(p=>p.arn===e[0]):e[0]===id&&(!account||byArn[e[1]].account===account)).map(e=>e[r?0:1]));side.append(el('h2','',r?L(r.title):entries.get(id).label()),el('p','dim',r?L(r.why):t('group.'+entries.get(id).group)));section(side,`${t(r?'matching':'assumable')} (${a.length})`,a)}
@@ -361,6 +372,7 @@ function chrome(){
   $('q').placeholder=t('search');$('slrtext').textContent=t('slr');$('lang').value=lang
   $('when').textContent=`${many?'':acctFull(D.accounts[0].id)+' · '}${new Date(D.generatedAt).toLocaleString(lang,{dateStyle:'medium',timeStyle:'short'})}`
   if(many)$('acct').options[0].textContent=t('all-accounts')
+  $('scp').textContent=t('scp-unknown')
   $('notread').textContent=t('not-read-n',{n:D.notRead.length})
 }
 function draw(){
@@ -373,6 +385,7 @@ function draw(){
   if(was)[...document.querySelectorAll('[data-id]')].find(b=>b.dataset.id===was)?.focus({preventScroll:true})
 }
 if(many){$('acct').hidden=false;$('acct').append(new Option('',''),...D.accounts.map(a=>new Option(acctFull(a.id),a.id)));$('acct').onchange=(e)=>{account=e.target.value;draw()}}
+if(unchecked().length){$('scp').hidden=false;$('scp').onclick=()=>choose('scp')}
 if(D.notRead.length){$('notread').hidden=false;$('notread').onclick=()=>choose('notread')}
 $('lang').onchange=(e)=>{lang=e.target.value;history.replaceState(history.state,'',hash(S));draw()}
 $('q').oninput=$('slr').onchange=onresize=draw

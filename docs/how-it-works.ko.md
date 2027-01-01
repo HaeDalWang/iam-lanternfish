@@ -34,7 +34,18 @@ flowchart LR
 
 조건은 그 조건이 적힌 문장의 대상에만 적용합니다. 예를 들어 AWS 관리형 정책 `AmazonECS_FullAccess`는 모든 Role을 ECS 작업에 넘길 수 있지만, EC2에는 이름이 `ecsInstanceRole`로 시작하는 Role만 넘길 수 있습니다. `iam-lens`는 이런 두 문장을 하나로 합쳐 버려서, 문장을 합치고 겹치고 빼는 세 가지 계산을 `permissions.mjs`에서 바꿔 씁니다. 조건부 `Deny`가 있거나 정책과 권한 경계의 대상이 일부만 겹치면 "조건이 맞을 때만"으로 봅니다. `npm test`는 무작위로 만든 정책 500개에서 이 계산을 문장 하나하나를 직접 평가한 답과 비교합니다.
 
-그 작업을 쓸 수 없는 리소스에 적힌 권한은 뺍니다(예: 버킷 하나를 대상으로 적은 `s3:ListAllMyBuckets`). SCP·RCP와 버킷·KMS 키 같은 리소스 정책은 반영하지 않습니다.
+그 작업을 쓸 수 없는 리소스에 적힌 권한은 뺍니다(예: 버킷 하나를 대상으로 적은 `s3:ListAllMyBuckets`). 버킷·KMS 키 같은 리소스 정책은 반영하지 않습니다.
+
+### 조직 정책(SCP·RCP)
+
+조직 정책은 조직의 관리 계정이나 위임받은 계정에서만 읽을 수 있습니다. 그 계정의 프로필을 `--org-profile`로 주면 계정마다 루트까지 거치는 OU와 거기 붙은 정책을 모두 읽어 같이 계산합니다. 막히는지는 `iam-lens`가 계산합니다.
+
+- 조직 정책이 막아서 빠진 위험은 "SCP가 막음"으로 따로 보여 줍니다(`findings.json`의 `blocked`). 위험 개수에는 넣지 않습니다.
+- 조건이 늘 맞는 `Deny`만 막은 것으로 봅니다. 리전처럼 요청할 때 정해지는 조건이 붙었으면 위험을 그대로 두고 "조직 정책의 조건에 따라 막힐 수 있음"(`mayBeBlocked`)이라고 적습니다. `aws:PrincipalArn`, `aws:PrincipalAccount`, `aws:PrincipalOrgID`, `aws:PrincipalIsAWSService`는 사용자·Role마다 답이 정해지므로 바로 계산합니다.
+- 관리 계정과 Service-Linked Role에는 적용하지 않습니다([AWS 문서](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html)).
+- 한 계정에 걸리는 정책을 하나라도 읽지 못하면 그 계정에는 아무것도 반영하지 않습니다. 이때와 `--org-profile`을 주지 않았을 때는 화면 위쪽에 "SCP 확인 못 함"이 나옵니다.
+- 점검할 때마다 조직 정책 없이 한 번, 늘 막는 것만 넣고 한 번, 조건부 정책이 있으면 모두 넣고 한 번 더 계산합니다. AWS를 더 부르지는 않습니다.
+- RCP는 그 리소스가 있는 계정의 정책이 적용됩니다. 도구는 리소스 정책을 읽지 않으므로, 점검하지 않은 계정의 버킷을 읽는 길은 RCP가 있어도 없어도 나오지 않습니다.
 
 ## 3. 연결 찾기
 
@@ -160,7 +171,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 
 ## 필요한 권한
 
-IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `조회 실패`로 나옵니다. `sts:GetCallerIdentity`는 별도 권한이 필요 없습니다.
+계정마다 필요한 권한입니다. IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `조회 실패`로 나옵니다. `sts:GetCallerIdentity`는 별도 권한이 필요 없습니다.
 
 ```json
 {
@@ -191,6 +202,27 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 }
 ```
 
+`--org-profile`로 주는 프로필에는 아래 권한이 더 필요합니다. 다른 프로필에는 필요 없습니다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "organizations:DescribeOrganization",
+        "organizations:ListRoots",
+        "organizations:ListParents",
+        "organizations:ListPoliciesForTarget",
+        "organizations:DescribePolicy"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
 ## 코드 위치
 
 | 경로 | 역할 |
@@ -198,6 +230,7 @@ IAM 조회 권한만 필수이며, 나머지 권한이 없으면 그 부분만 `
 | `iam-lanternfish.mjs` | 읽기, 파일 쓰기(`map.html`, `findings.json`, `map.json`) |
 | `analyze.mjs` | 연결 찾기, 경로 탐색, 위험도 판정 |
 | `permissions.mjs` | 사용자·Role 하나가 무엇을 어디에 어떤 조건으로 할 수 있는지 계산 |
+| `organization.mjs` | 조직 정책(SCP·RCP)을 읽어 `iam-lens`가 읽을 수 있게 저장 |
 | `commands.mjs` | 조치 명령을 글자로 만들기 |
 | `exposure.mjs` | 권한이 뚫렸을 때 무엇이 새어 나가는지 판정 |
 | `store.mjs` | `iam-lens`가 읽을 수 있게 IAM 데이터를 저장 |
