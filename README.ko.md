@@ -22,8 +22,8 @@ git clone https://github.com/HaeDalWang/iam-lanternfish
 cd iam-lanternfish
 npm ci --ignore-scripts
 
-# AWS 계정 없이 예시부터: 끝나면 docs/demo/index.html을 브라우저로 엽니다
-npm run demo
+# AWS 계정 없이 가상 회사의 예시부터
+node iam-lanternfish.mjs --demo
 
 # 내 계정
 node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-1
@@ -34,12 +34,11 @@ node iam-lanternfish.mjs --profiles prod,staging,security --regions ap-northeast
 # 조직 정책(SCP·RCP)이 막은 것까지 계산: 조직의 관리 계정이나 위임받은 계정의 프로필을 따로 준다
 node iam-lanternfish.mjs --profiles prod,staging,security --org-profile management --regions ap-northeast-2,us-east-1
 
-# 영어로 보기 (화면에서도 바꿀 수 있습니다): --lang en
 # 옵션 전체
 node iam-lanternfish.mjs --help
 ```
 
-끝나면 결과 파일 경로가 출력됩니다. 프로필 하나가 실패해도 나머지는 읽고, 어느 프로필이 왜 실패했는지 끝에 알려 줍니다. `out/<실행 시각>/map.html`을 브라우저로 열면 됩니다.
+끝나면 결과 파일 경로와 여는 명령이 출력됩니다. 프로필 하나가 실패해도 나머지는 읽고, 어느 프로필이 왜 실패했는지 끝에 알려 줍니다. 언어는 컴퓨터의 언어를 따릅니다. 한국어면 한국어, 나머지는 영어입니다. `--lang ko`나 화면 위쪽에서 바꿀 수 있습니다.
 
 ## 왜 만들었나요
 
@@ -123,4 +122,4 @@ AWS 계정이 없어도 새 판정을 만들고 시험할 수 있습니다. [CON
 
 ## 라이선스
 
-AGPL-3.0-or-later입니다. 권한 계산에 쓰는 라이브러리 `iam-lens`와 `iam-collect`가 AGPL이기 때문입니다.
+AGPL-3.0-or-later입니다. 권한 계산에 쓰는 라이브러리 `iam-lens`와 `iam-collect`가 AGPL이기 때문입니다. 설치되는 패키지에는 이 라이브러리들 가운데 실제로 쓰는 파일만 들어 있습니다. 버전과 소스 위치, 바꾼 점은 패키지 안의 `lib/SOURCES.md`에 있습니다.

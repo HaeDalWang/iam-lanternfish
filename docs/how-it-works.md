@@ -243,5 +243,6 @@ The profile passed with `--org-profile` also needs the permissions below. Other 
 | `demo/` | Fictional company data and mock `aws` CLI |
 | `demo/install-check.mjs` | Installs the packed tool into an empty folder and runs it to the end (`npm run test:install`) |
 | `tools/compare.mjs` | Compares permission results with the AWS Policy Simulator (`npm run compare`). Not part of the installed tool. |
+| `tools/pack.mjs` | Builds the npm package (`npm run pack`). Copies only the library files that run into `lib/`, which leaves out the AWS SDK. |
 | `tools/coverage.mjs`, `tools/pathfinding/` | Counts how many published paths are found (`npm run coverage`), and the path list with its license |
 | `test/` | Runs the actual tool with the fictional company data to check results |

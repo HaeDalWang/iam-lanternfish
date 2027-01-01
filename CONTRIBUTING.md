@@ -20,6 +20,7 @@ npm ci --ignore-scripts
 npm test           # runs the real tool against made-up accounts
 npm run coverage   # counts how many published paths to admin are found
 npm run demo       # rebuilds docs/demo; open docs/demo/index.html in a browser
+npm run test:install   # builds the npm package, installs it in an empty folder, and runs it
 ```
 
 Comments, test names, and demo output are in Korean; `text.json` has every message in both languages. Tests and the demo never reach AWS. `demo/bin/aws` is a stand-in for the AWS CLI that answers from `demo/acme.mjs`:
@@ -108,6 +109,12 @@ Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin 
 - No new packages or frameworks. The screen is one file, `view.html`, and follows [DESIGN.md](DESIGN.md) (in Korean).
 - If the screen changed, attach light and dark screenshots of the demo.
 - No real account numbers, company names, or people's names.
+
+## Build the npm package
+
+`npm run pack` writes `dist/iam-lanternfish-<version>.tgz`. Publish that file, not the repository: `npm publish dist/iam-lanternfish-<version>.tgz`.
+
+`iam-lens` depends on `iam-collect`, which brings in the AWS SDK that this tool never calls. So `tools/pack.mjs` copies only the files the tool imports into `lib/`, with their licenses and a list of sources (`lib/SOURCES.md`), and points the imports at them. The calculation code is not changed. `npm run test:install` checks that the installed package gives the same results as the repository. Run it after updating `iam-lens`: if a new version imports more of the AWS SDK, packing stops with an error.
 
 ## Compare with the AWS Policy Simulator
 

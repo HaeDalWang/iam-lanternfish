@@ -4,6 +4,10 @@
   "private": true,
   "description": "See who can become admin in your AWS accounts, as one HTML file",
   "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HaeDalWang/iam-lanternfish.git"
+  },
   "type": "module",
   "bin": {
     "iam-lanternfish": "iam-lanternfish.mjs"
@@ -20,7 +24,9 @@
     "trust.mjs",
     "text.json",
     "text.mjs",
-    "view.html"
+    "view.html",
+    "demo",
+    "tools/pathfinding"
   ],
   "engines": {
     "node": ">=22"
@@ -28,11 +34,13 @@
   "scripts": {
     "test": "node --test",
     "demo": "node demo/build.mjs",
+    "pack": "node tools/pack.mjs",
+    "prepack": "node -e \"console.error('Use: npm run pack'); process.exit(1)\"",
     "test:install": "node demo/install-check.mjs",
     "compare": "node tools/compare.mjs",
     "coverage": "node tools/coverage.mjs"
   },
-  "dependencies": {
+  "devDependencies": {
     "@actsecurity/iam-collect": "0.1.244",
     "@actsecurity/iam-data": "0.22.202612301",
     "@actsecurity/iam-lens": "0.1.214"

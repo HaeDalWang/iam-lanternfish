@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs, promisify } from 'node:util'
 import { ADMIN_RULES, RULES, analyze, computeName } from './analyze.mjs'
 import { commandsFor } from './commands.mjs'
@@ -20,12 +21,15 @@ const OPTIONS = {
   regions: { type: 'string', default: 'ap-northeast-2,us-east-1' },
   'org-profile': { type: 'string', default: '' },
   out: { type: 'string', default: 'out' },
-  lang: { type: 'string', default: 'ko' },
+  lang: { type: 'string', default: '' },
+  demo: { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
 }
 // 옵션을 읽다가 난 오류도 고른 언어로 알려야 해서 먼저 찾아 둔다
 const asked = [...process.argv.join(' ').matchAll(/--lang[= ](\w+)/g)].at(-1)?.[1]
-const lang = LANGS.includes(asked) ? asked : OPTIONS.lang.default
+// 고르지 않았으면 컴퓨터의 언어를 따른다. 윈도우에는 이 환경변수가 없어서 Node가 아는 언어를 쓴다.
+const system = process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || Intl.DateTimeFormat().resolvedOptions().locale
+const lang = LANGS.includes(asked) ? asked : /^ko\b|^ko_/i.test(system) ? 'ko' : 'en'
 function stop(message) {
   console.error(message[lang])
   process.exit(1)
@@ -41,8 +45,10 @@ function options() {
   }
 }
 const opt = options()
+// 예시 화면. 가상 회사의 계정을 읽는다. 지난 점검으로 잘못 비교되지 않게 결과 폴더도 따로 쓴다.
+if (opt.demo) Object.assign(opt, { profiles: 'acme-prod,acme-shared', regions: 'ap-northeast-2', 'org-profile': 'acme-manager', out: opt.out === OPTIONS.out.default ? 'iam-lanternfish-demo' : opt.out })
 if (opt.help) { console.log(say('cli.help', Object.fromEntries(Object.entries(OPTIONS).map(([k, o]) => [k, o.default])))[lang]); process.exit(0) }
-if (!LANGS.includes(opt.lang)) stop(seeHelp(say('cli.bad-value', { name: `--lang ${opt.lang}` })))
+if (opt.lang && !LANGS.includes(opt.lang)) stop(seeHelp(say('cli.bad-value', { name: `--lang ${opt.lang}` })))
 const names = (text) => text.split(',').map((s) => s.trim()).filter(Boolean)
 const run = promisify(execFile)
 const day = 864e5
@@ -50,7 +56,9 @@ const NO_CLI = say('cli.no-aws', { url: 'https://docs.aws.amazon.com/cli/latest/
 /** 두 언어 문구를 담은 오류 */
 const told = (text) => Object.assign(new Error(text.ko), { text })
 const aws = async (profile, region, ...args) => {
-  const { stdout } = await run('aws', [...args, '--profile', profile, '--region', region, '--output', 'json'], { maxBuffer: 2 ** 30 }).catch((e) => {
+  // 예시 화면은 AWS CLI 대신 가상 계정의 답을 돌려주는 스크립트를 부른다
+  const command = opt.demo ? [process.execPath, fileURLToPath(new URL('demo/aws.mjs', import.meta.url))] : ['aws']
+  const { stdout } = await run(command[0], [...command.slice(1), ...args, '--profile', profile, '--region', region, '--output', 'json'], { maxBuffer: 2 ** 30 }).catch((e) => {
     if (e.code === 'ENOENT') throw told(NO_CLI)
     if (/SSO session|SSO Token|token from sso/i.test(e.stderr)) throw told(say('cli.sso-expired', { profile: /^[\w.@-]+$/.test(profile) ? profile : `'${profile}'` }))
     if (/ExpiredToken/.test(e.stderr)) throw told(say('cli.key-expired', { profile }))
@@ -84,7 +92,8 @@ const storage = { type: 'file', path: 'iam-data' }
 const store = openStore(storage)
 // 설치 폴더는 읽기 전용일 수 있고 업데이트하면 지워지므로 사용자 캐시 폴더에 둔다
 const cacheRoot = process.env.XDG_CACHE_HOME || { darwin: join(homedir(), 'Library', 'Caches'), win32: process.env.LOCALAPPDATA }[process.platform] || join(homedir(), '.cache')
-const cache = join(cacheRoot, 'iam-lanternfish')
+// 가상 계정의 관리형 정책은 줄여 쓴 것이라 실제 점검이 쓰는 캐시에 섞이면 안 된다
+const cache = opt.demo ? join(dir, 'cache') : join(cacheRoot, 'iam-lanternfish')
 mkdirSync(cache, { recursive: true })
 
 /** AWS 관리형 정책의 한 버전은 내용이 바뀌지 않으므로 받아 두고 계속 쓴다 */
@@ -392,3 +401,5 @@ if (!orgProfile) console.log(say('cli.org-off')[lang])
 for (const s of skipped) console.log(say(s.reason ? 'cli.skipped-failed' : 'cli.skipped', s)[lang])
 for (const n of notRead) console.log(say('cli.not-read', n)[lang])
 console.log(say('cli.files', { html: join(dir, 'map.html'), json: join(dir, 'findings.json') })[lang])
+const opener = { darwin: 'open', win32: 'explorer' }[process.platform] ?? 'xdg-open'
+console.log(say('cli.open', { command: `${opener} "${join(dir, 'map.html')}"` })[lang])

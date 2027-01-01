@@ -243,5 +243,6 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 | `demo/` | 가상 회사 데이터와 가짜 `aws` CLI |
 | `demo/install-check.mjs` | npm으로 설치한 것처럼 빈 폴더에 넣고 끝까지 도는지 확인 (`npm run test:install`) |
 | `tools/compare.mjs` | 권한 계산을 AWS 정책 시뮬레이터와 비교 (`npm run compare`). 설치되는 도구에는 들어가지 않습니다. |
+| `tools/pack.mjs` | npm에 올릴 패키지를 만듦 (`npm run pack`). 라이브러리에서 실제로 쓰는 파일만 `lib/`에 담아 AWS SDK를 뺍니다. |
 | `tools/coverage.mjs`, `tools/pathfinding/` | 공개된 경로를 얼마나 찾는지 셈 (`npm run coverage`). 경로 목록과 그 라이선스 |
 | `test/` | 가상 회사로 실제 도구를 돌려 결과를 확인 |
