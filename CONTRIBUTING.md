@@ -19,7 +19,7 @@ cd iam-lanternfish
 npm ci --ignore-scripts
 npm test           # runs the real tool against made-up accounts
 npm run coverage   # counts how many published paths to admin are found
-npm run demo       # rebuilds docs/demo; open docs/demo/index.html in a browser
+npm run demo       # rebuilds docs/demo and the README picture; open docs/demo/index.html in a browser
 npm run test:install   # builds the npm package, installs it in an empty folder, and runs it
 ```
 
@@ -101,7 +101,7 @@ Rules about who can enter a Role are in `trust.mjs` instead, and paths to admin 
 
 **5. Run `npm test`** (about a minute). Your test should pass. `test/demo.test.mjs` may fail if your rule also flags a Role in the public demo, for example `partner-support`, which has `PowerUserAccess`. If that Role really has the risk, update the number of new findings in that test. If not, the rule is too wide.
 
-**6. Update what readers see:** the risk level table in `docs/how-it-works.md` and `docs/how-it-works.ko.md` (English is fine there too), both READMEs if a limit changed, and `npm run demo`. Commit the files it changes in `docs/demo`.
+**6. Update what readers see:** the risk level table in `docs/how-it-works.md` and `docs/how-it-works.ko.md` (English is fine there too), both guides (`docs/guide.md`, `docs/guide.ko.md`) if a limit changed, and `npm run demo`. Commit the files it changes in `docs/demo` and `docs/img`.
 
 ## What we check in a pull request
 

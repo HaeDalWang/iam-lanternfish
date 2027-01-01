@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 272" width="880" height="272" role="img" aria-label="외부 계정이 관리자가 되는 길: 777788889999 → partner-support → migrate-orders-2025 → data-migration-lambda" font-family="-apple-system,'Apple SD Gothic Neo','Malgun Gothic','Segoe UI',system-ui,sans-serif">
+<style>.on,.dot{opacity:0}@media(prefers-reduced-motion:no-preference){@keyframes b0{0%,4%{opacity:0}8%,92%{opacity:1}98%,100%{opacity:0}}.b0{animation:b0 10s linear infinite}@keyframes b1{0%,24%{opacity:0}28%,92%{opacity:1}98%,100%{opacity:0}}.b1{animation:b1 10s linear infinite}@keyframes b2{0%,44%{opacity:0}48%,92%{opacity:1}98%,100%{opacity:0}}.b2{animation:b2 10s linear infinite}@keyframes b3{0%,64%{opacity:0}68%,92%{opacity:1}98%,100%{opacity:0}}.b3{animation:b3 10s linear infinite}@keyframes d0{0%,12%{opacity:0;transform:none}13%{opacity:1;transform:none}23%{opacity:1;transform:translateX(26px)}24%,100%{opacity:0;transform:translateX(26px)}}.d0{animation:d0 10s linear infinite}@keyframes d1{0%,32%{opacity:0;transform:none}33%{opacity:1;transform:none}43%{opacity:1;transform:translateX(26px)}44%,100%{opacity:0;transform:translateX(26px)}}.d1{animation:d1 10s linear infinite}@keyframes d2{0%,52%{opacity:0;transform:none}53%{opacity:1;transform:none}63%{opacity:1;transform:translateX(26px)}64%,100%{opacity:0;transform:translateX(26px)}}.d2{animation:d2 10s linear infinite}}</style>
+<rect x=".5" y=".5" width="879" height="271" rx="12" fill="#fff" stroke="#d4d4d8"/>
+<text x="440" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#18181b">외부 계정이 관리자가 되는 길</text>
+<path d="M203 106H233M225 100l8 6l-8 6" fill="none" stroke="#b42318" stroke-width="2"/>
+<circle class="dot d0" cx="203" cy="106" r="5" fill="#b42318"/>
+<path d="M425 106H455M447 100l8 6l-8 6" fill="none" stroke="#b42318" stroke-width="2"/>
+<circle class="dot d1" cx="425" cy="106" r="5" fill="#b42318"/>
+<path d="M647 106H677M669 100l8 6l-8 6" fill="none" stroke="#b42318" stroke-width="2"/>
+<circle class="dot d2" cx="647" cy="106" r="5" fill="#b42318"/>
+<rect x="16" y="74" width="182" height="64" rx="10" fill="#fff3d6" stroke="#854900" stroke-width="1.5"/>
+<rect class="on b0" x="16" y="74" width="182" height="64" rx="10" fill="none" stroke="#b42318" stroke-width="3"/>
+<g text-anchor="middle"><text x="107" y="99" font-size="13" fill="#854900">외부 계정</text><text x="107" y="121" font-size="14.5" font-weight="600" fill="#18181b">777788889999</text>
+<text x="107" y="165" font-size="14" fill="#5f5f68">조건 없이</text><text x="107" y="185" font-size="14" fill="#5f5f68">Role을 쓸 수 있음</text></g>
+<rect x="238" y="74" width="182" height="64" rx="10" fill="#fff" stroke="#d4d4d8" stroke-width="1.5"/>
+<rect class="on b1" x="238" y="74" width="182" height="64" rx="10" fill="none" stroke="#b42318" stroke-width="3"/>
+<g text-anchor="middle"><text x="329" y="99" font-size="13" fill="#5f5f68">Role</text><text x="329" y="121" font-size="14.5" font-weight="600" fill="#18181b">partner-support</text>
+<text x="329" y="165" font-size="14" fill="#5f5f68">이 함수의 코드를</text><text x="329" y="185" font-size="14" fill="#5f5f68">바꿀 수 있음</text></g>
+<rect x="460" y="74" width="182" height="64" rx="10" fill="#fff" stroke="#d4d4d8" stroke-width="1.5"/>
+<rect class="on b2" x="460" y="74" width="182" height="64" rx="10" fill="none" stroke="#b42318" stroke-width="3"/>
+<g text-anchor="middle"><text x="551" y="99" font-size="13" fill="#5f5f68">Lambda 함수</text><text x="551" y="121" font-size="14.5" font-weight="600" fill="#18181b">migrate-orders-2025</text>
+<text x="551" y="165" font-size="14" fill="#5f5f68">바꾼 코드가</text><text x="551" y="185" font-size="14" fill="#5f5f68">다음 Role로 실행됨</text></g>
+<rect x="682" y="74" width="182" height="64" rx="10" fill="#fee4e2" stroke="#b42318" stroke-width="1.5"/>
+<rect class="on b3" x="682" y="74" width="182" height="64" rx="10" fill="none" stroke="#b42318" stroke-width="3"/>
+<g text-anchor="middle"><text x="773" y="99" font-size="13" fill="#b42318">Role</text><text x="773" y="121" font-size="14.5" font-weight="600" fill="#18181b">data-migration-lambda</text>
+<text x="773" y="165" font-size="14" fill="#b42318" font-weight="600">계정 전체</text><text x="773" y="185" font-size="14" fill="#b42318" font-weight="600">관리자 권한</text></g>
+<path d="M16 212H864" stroke="#d4d4d8"/>
+<text x="440" y="245" text-anchor="middle" font-size="15" fill="#18181b">먼저 고칠 곳: partner-support. 관리자까지 가는 경로 5개 중 2개가 끊깁니다.</text>
+</svg>

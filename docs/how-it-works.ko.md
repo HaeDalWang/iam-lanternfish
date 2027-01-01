@@ -251,7 +251,7 @@ EC2·Lambda·ECS·EKS에 붙은 Role과 계정 간 경로를 포함해 권한이
 | `trust.mjs` | OIDC 신뢰 정책 판정 |
 | `text.json`, `text.mjs` | 화면·터미널·결과 파일의 모든 문구(한국어·영어). 한쪽이 빠지면 테스트가 실패합니다. |
 | `view.html` | 화면 틀. 여기에 데이터를 넣어 `map.html`을 만듭니다. |
-| `demo/` | 가상 회사 데이터와 가짜 `aws` CLI |
+| `demo/` | 가상 회사 데이터와 가짜 `aws` CLI. README 첫 그림은 `demo/picture.mjs`가 예시 결과로 그립니다 |
 | `demo/install-check.mjs` | npm으로 설치한 것처럼 빈 폴더에 넣고 끝까지 도는지 확인 (`npm run test:install`) |
 | `tools/compare.mjs` | 권한 계산을 AWS 정책 시뮬레이터와 비교 (`npm run compare`). 설치되는 도구에는 들어가지 않습니다. |
 | `tools/pack.mjs` | npm에 올릴 패키지를 만듦 (`npm run pack`). 라이브러리에서 실제로 쓰는 파일만 `lib/`에 담아 AWS SDK를 뺍니다. |
