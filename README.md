@@ -5,7 +5,7 @@
 A command-line tool that reads IAM in your AWS accounts and shows who can become admin, and how, in a single HTML file.
 
 - **It calculates what is really allowed** instead of matching policy text. It accounts for Deny, conditions, and permission boundaries, and for organization policies (SCPs and RCPs) if you ask it to.
-- **Follows the path to the end.** It chains several steps, such as moving to a Role, changing permissions, or changing Lambda code, and it crosses accounts.
+- **Follows the path to the end.** It chains several steps, such as moving to a Role, changing permissions, or changing Lambda code, and it crosses accounts. Crossing accounts has only been tested with made-up data so far.
 - **No server and no database.** It sends only read commands to AWS, and the result stays on your computer.
 
 [한국어](README.ko.md) · [Live demo](https://haedalwang.github.io/iam-lanternfish/demo/#lang=en) · [Guide](docs/guide.md) · [How it works](docs/how-it-works.md)
@@ -44,13 +44,13 @@ I have responded to a security incident. It taught me how delicate that work is.
 
 - Who can become admin, what to fix first, and how many of those paths the fix cuts
 - Who can enter from outside, through other accounts or an outside login (OIDC) such as GitHub Actions
-- Who can download all your data or read secrets, and what an attacker could do with that user or Role
+- Who can download all your data or read secrets, and what an attacker could do with the user or Role you pick
 - Commands that stop a risky Role, and commands that undo it. It only shows them and never runs them
 - What is new and what is resolved since the previous check, and old access keys
 
 ## How far you can trust it
 
-- **Published escalation paths:** It finds all 93 AWS paths at [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud) in a made-up account. 37 of them are shown as "only when conditions match" (`npm run coverage`, [how this is counted](docs/how-it-works.md#published-paths)).
+- **Published escalation paths:** It finds all 93 AWS paths at [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud) in a made-up account. 37 of them depend on settings it does not read, so they are shown as "only when conditions match" (`npm run coverage`, [how this is counted](docs/how-it-works.md#published-paths)).
 - **Permission calculation:** Compared with the AWS Policy Simulator in one real account, all 372 cases matched (2026-12-31, `npm run compare`). Permissions with conditions are left out of the comparison.
 - **What it could not read is never hidden.** It is listed as failed to read, and a Role whose policy could not be read is raised to the highest severity.
 
@@ -79,4 +79,4 @@ Written on 2027-01-01 from each tool's documentation and repository. We did not 
 
 You can add a rule and test it without an AWS account. See [CONTRIBUTING.md](CONTRIBUTING.md). If the tool missed something risky, please [report it privately](SECURITY.md).
 
-AGPL-3.0-or-later, because `iam-lens` and `iam-collect`, which it uses to calculate permissions, are AGPL. The installed package holds only the files of these libraries that it runs. Their versions, where their source is, and what was changed are in `lib/SOURCES.md` inside the package.
+AGPL-3.0-or-later, because `iam-lens` and `iam-collect`, which it uses to calculate permissions, are AGPL. The npm package holds only the files of these libraries that it runs. Their versions, where their source is, and what was changed are in `lib/SOURCES.md` inside the package.

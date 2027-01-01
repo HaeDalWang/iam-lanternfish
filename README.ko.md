@@ -5,7 +5,7 @@
 AWS 계정의 IAM을 읽어, 누가 어떤 길로 관리자가 되는지 HTML 파일 하나로 보여 주는 명령줄 도구입니다.
 
 - **정책 문구만 훑지 않고 실제로 허용되는지 계산합니다.** Deny, 조건, 권한 경계까지 반영합니다. 옵션을 주면 조직 정책(SCP·RCP)도 반영합니다.
-- **길을 끝까지 잇습니다.** Role로 넘어가기, 권한 바꾸기, Lambda 코드 바꾸기 같은 여러 단계와 여러 계정을 이어서 봅니다.
+- **길을 끝까지 잇습니다.** Role로 넘어가기, 권한 바꾸기, Lambda 코드 바꾸기 같은 여러 단계와 여러 계정을 이어서 봅니다. 여러 계정을 잇는 것은 아직 가상 데이터로만 시험했습니다.
 - **서버도 데이터베이스도 없습니다.** AWS에는 읽기 명령만 보내고, 결과는 내 컴퓨터에만 남습니다.
 
 [English](README.md) · [예시 화면](https://haedalwang.github.io/iam-lanternfish/demo/) · [사용 안내](docs/guide.ko.md) · [동작 원리](docs/how-it-works.ko.md)
@@ -50,7 +50,7 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 
 ## 얼마나 믿을 수 있나요
 
-- **공개된 권한 상승 경로:** [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)의 AWS 경로 93개를 가상 계정에서 모두 찾습니다. 그중 37개는 "조건이 맞을 때만"으로 나옵니다(`npm run coverage`, [어떻게 셌는지](docs/how-it-works.ko.md#공개된-경로와-비교)).
+- **공개된 권한 상승 경로:** [pathfinding.cloud](https://github.com/DataDog/pathfinding.cloud)의 AWS 경로 93개를 가상 계정에서 모두 찾습니다. 그중 37개는 읽지 않는 설정에 달려 있어 "조건이 맞을 때만"으로 나옵니다(`npm run coverage`, [어떻게 셌는지](docs/how-it-works.ko.md#공개된-경로와-비교)).
 - **권한 계산:** 실제 계정 하나에서 AWS 정책 시뮬레이터와 372건을 비교했고 모두 같았습니다(2026-12-31, `npm run compare`). 조건이 붙은 권한은 비교에서 빠집니다.
 - **못 읽은 것은 숨기지 않습니다.** "조회 실패"로 적고, 정책을 못 읽은 Role은 가장 높은 위험도로 올립니다.
 
@@ -79,4 +79,4 @@ node iam-lanternfish.mjs --profiles my-profile --regions ap-northeast-2,us-east-
 
 AWS 계정이 없어도 새 판정을 만들고 시험할 수 있습니다. [CONTRIBUTING.md](CONTRIBUTING.md)(영어)를 보세요. 이 도구가 위험한 것을 놓쳤다면 [비공개로 신고](SECURITY.md)해 주세요.
 
-AGPL-3.0-or-later입니다. 권한 계산에 쓰는 `iam-lens`와 `iam-collect`가 AGPL이기 때문입니다. 설치되는 패키지에는 이 라이브러리들 가운데 실제로 쓰는 파일만 들어 있고, 버전과 소스 위치, 바꾼 점은 패키지 안의 `lib/SOURCES.md`에 있습니다.
+AGPL-3.0-or-later입니다. 권한 계산에 쓰는 `iam-lens`와 `iam-collect`가 AGPL이기 때문입니다. npm 패키지에는 이 라이브러리들 가운데 실제로 쓰는 파일만 들어 있고, 버전과 소스 위치, 바꾼 점은 패키지 안의 `lib/SOURCES.md`에 있습니다.
