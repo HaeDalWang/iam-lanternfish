@@ -2,7 +2,8 @@
 // iam-lens는 iam-collect에 기대고, iam-collect는 이 도구가 부르지 않는 AWS SDK(127MB)를 끌고 온다.
 // 그래서 실제로 읽는 파일만 lib/에 복사하고, 불러오는 경로를 그 사본으로 바꾼다. 계산하는 코드는 한 글자도 바꾸지 않는다.
 import { execSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises' // cpSync는 Node 22 윈도우에서 경로에 한글이 있으면 죽는다
 import { builtinModules } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -76,8 +77,8 @@ function rewritten(text, from, to) {
 }
 
 rmSync(dist, { recursive: true, force: true })
-for (const name of own.files) cpSync(join(root, name), join(out, name), { recursive: true })
-for (const name of ['README.md', 'README.ko.md', 'LICENSE']) cpSync(join(root, name), join(out, name))
+for (const name of own.files) await cp(join(root, name), join(out, name), { recursive: true })
+for (const name of ['README.md', 'README.ko.md', 'LICENSE']) await cp(join(root, name), join(out, name))
 for (const name of own.files.filter((name) => name.endsWith('.mjs'))) {
   // store.mjs는 iam-collect의 안쪽 파일을 경로로 부른다
   const text = read(join(root, name)).replace(/import\.meta\.resolve\('([^']+)'\)/g, (_, pkg) => `new URL('./lib/${slashed(relative(modules, entryOf(pkg)))}', import.meta.url)`)
@@ -85,10 +86,10 @@ for (const name of own.files.filter((name) => name.endsWith('.mjs'))) {
   writeFileSync(join(out, name), rewritten(text, join(root, name), join(out, name)))
 }
 const packages = [...new Set([...copied].map((file) => file.split('/').slice(0, file.startsWith('@') ? 2 : 1).join('/')))].sort()
-if (packages.includes('@actsecurity/iam-data')) cpSync(join(modules, '@actsecurity/iam-data/data'), join(out, 'lib/@actsecurity/iam-data/data'), { recursive: true })
+if (packages.includes('@actsecurity/iam-data')) await cp(join(modules, '@actsecurity/iam-data/data'), join(out, 'lib/@actsecurity/iam-data/data'), { recursive: true })
 for (const name of packages) {
   const notices = readdirSync(join(modules, name)).filter((f) => /licen[cs]e|notice/i.test(f))
-  for (const file of notices) cpSync(join(modules, name, file), join(out, 'lib', name, file))
+  for (const file of notices) await cp(join(modules, name, file), join(out, 'lib', name, file))
   if (notices.length) continue
   // 라이선스 파일 없이 package.json에만 적어 둔 꾸러미. MIT만 대신 적을 수 있다.
   const { license, author } = packageOf(name)

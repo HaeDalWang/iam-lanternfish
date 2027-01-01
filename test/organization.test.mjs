@@ -7,7 +7,8 @@ import { test } from 'node:test'
 import { fakeAws, run, start } from '../demo/run.mjs'
 
 const ACCOUNTS = { team: '131313131313', listed: '141414141414', manager: '101010101010' }
-const temp = () => mkdtempSync(join(tmpdir(), 'lantern-org-'))
+// 한글과 공백이 든 폴더에서도 돌아야 한다
+const temp = () => mkdtempSync(join(tmpdir(), 'lantern 조직 '))
 const scan = (env = {}, { out = temp(), org = 'acme-manager', profiles = 'acme-team,acme-listed,acme-manager' } = {}) => run(out, env, profiles, { org })
 const read = (findings, account, name, rule) => findings.find((f) => f.principal.endsWith(`::${ACCOUNTS[account]}:role/${name}`) && f.rule === rule)
 const ids = (findings) => findings.map((f) => f.id).sort()
